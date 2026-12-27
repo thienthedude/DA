@@ -1,0 +1,173 @@
+@model AdminDashboardViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Tổng quan thống kê";
+    ViewData["RealtimePage"] = "dashboard";
+    var a = Model.Analytics;
+    var inv = CultureInfo.InvariantCulture;
+    var trendJson = JsonSerializer.Serialize(a.DailyTrend.Select(d => new
+    {
+        label = d.Day.ToString("dd/MM", inv),
+        pending = d.Pending,
+        confirmed = d.Confirmed + d.InProgress + d.Completed,
+        cancelled = d.Cancelled + d.NoShow,
+        total = d.Total
+    }));
+    var heatmapJson = JsonSerializer.Serialize((a.PeakHeatmap ?? []).Select(c => new
+    {
+        dow = c.DayOfWeek,
+        hour = c.Hour,
+        count = c.VisitCount
+    }));
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Quản trị phòng khám · Cập nhật trực tiếp</span>
+        <h1>Tổng quan &amp; Thống kê</h1>
+        <p class="subtitle">Số liệu cập nhật lúc <strong>@a.GeneratedAtVietnam.ToString("HH:mm:ss dd/MM/yyyy", inv)</strong> · @a.TotalSpecialties chuyên khoa · @a.TotalDoctors bác sĩ · @a.TotalPatients bệnh nhân.</p>
+    </div>
+    <div class="row-actions">
+        <a asp-action="ExportCsv" asp-route-from="@a.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@a.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-specialtyId="@Model.SelectedSpecialtyId" class="btn btn-outline">↓ Xuất Excel (CSV)</a>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">+ Đặt lịch hộ</a>
+    </div>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Dashboard" class="toolbar-filters">
+        <div class="field"><label>Từ ngày</label><input type="date" name="from" value="@a.FromDay.ToString("yyyy-MM-dd", inv)" /></div>
+        <div class="field"><label>Đến ngày</label><input type="date" name="to" value="@a.ToDay.ToString("yyyy-MM-dd", inv)" /></div>
+        <div class="field" style="flex:1;min-width:170px;">
+            <label>Chuyên khoa</label>
+            <select name="specialtyId">
+                <option value="">Tất cả chuyên khoa</option>
+                @foreach (var s in Model.Specialties) { <option value="@s.Id" selected="@(s.Id == Model.SelectedSpecialtyId)">@s.Name</option> }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Áp dụng</button>
+    </form>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card" style="--stagger:0"><div class="kpi-top"><span class="kpi-label">Tổng lịch hẹn</span><span class="kpi-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span></div><div class="kpi-value" data-count-to="@a.TotalVisits">@a.TotalVisits</div><div class="kpi-foot">@a.CompletedCount hoàn tất · @a.InProgressCount đang khám · @a.ConfirmedCount xác nhận · @a.PendingCount chờ</div></div>
+    <div class="kpi-card" style="--stagger:1"><div class="kpi-top"><span class="kpi-label">Tỷ lệ lấp đầy ca</span><span class="kpi-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span></div><div class="kpi-value" data-count-to="@a.UtilizationPercent.ToString(inv)" data-count-decimals="1" data-count-suffix="%">@a.UtilizationPercent%</div><div class="kpi-foot">Trên @a.TotalShiftsInRange ca làm việc</div></div>
+    <div class="kpi-card" style="--stagger:2"><div class="kpi-top"><span class="kpi-label">Hài lòng đón tiếp</span><span class="kpi-icon emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span></div><div class="kpi-value">@(a.RatedVisitsCount > 0 ? $"★ {a.AverageRating:0.0}/5" : "Chưa có")</div><div class="kpi-foot">@a.RatedVisitsCount lượt đánh giá sau tiếp đón</div></div>
+    <div class="kpi-card" style="--stagger:3"><div class="kpi-top"><span class="kpi-label">Tỷ lệ hủy lịch</span><span class="kpi-icon rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></span></div><div class="kpi-value" data-count-to="@a.CancellationRatePercent.ToString(inv)" data-count-decimals="1" data-count-suffix="%">@a.CancellationRatePercent%</div><div class="kpi-foot">@a.CancelledCount hủy · @a.NoShowCount vắng mặt</div></div>
+</div>
+
+@if (a.TotalVisits == 0)
+{
+    <div class="welcome-empty-banner animate-fade-up" role="status">
+        <div class="welcome-empty-text">
+            <strong>Chưa có lịch hẹn nào trong khoảng ngày này</strong>
+            <span>Chưa có lịch hẹn nào trong khoảng ngày này — hãy đặt lịch khám đầu tiên để xem biểu đồ thống kê thực tế!</span>
+        </div>
+        <div class="row-actions">
+            <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-sm">Đặt lịch khám mới</a>
+            <a asp-controller="Admin" asp-action="SystemTools" class="btn btn-outline btn-sm">Mở Quản lý dữ liệu</a>
+        </div>
+    </div>
+}
+
+<div class="charts-grid animate-fade-up">
+    <div class="surface-card">
+        <div class="card-head"><h2>Xu hướng lịch hẹn theo ngày</h2><span class="pill pill-neutral">@a.FromDay.ToString("dd/MM", inv) – @a.ToDay.ToString("dd/MM", inv)</span></div>
+        <div class="chart-canvas-box" id="daily-trend-chart"></div>
+        <div class="chart-legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#059669"></span>Đã xác nhận</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#d97706"></span>Chờ xác nhận</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#e11d48"></span>Đã hủy</span>
+        </div>
+    </div>
+    <div class="surface-card">
+        <div class="card-head"><h2>Phân bổ trạng thái</h2></div>
+        <div class="chart-canvas-box" id="status-donut-chart" style="display:grid;place-items:center;"></div>
+        <div class="chart-legend" style="justify-content:center;">
+            <span class="legend-item"><span class="legend-dot" style="background:#10b981"></span>Hoàn tất: <strong>@a.CompletedCount</strong></span>
+            <span class="legend-item"><span class="legend-dot" style="background:#06b6d4"></span>Đang khám: <strong>@a.InProgressCount</strong></span>
+            <span class="legend-item"><span class="legend-dot" style="background:#14b8a6"></span>Xác nhận: <strong>@a.ConfirmedCount</strong></span>
+            <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>Chờ: <strong>@a.PendingCount</strong></span>
+            <span class="legend-item"><span class="legend-dot" style="background:#f43f5e"></span>Hủy: <strong>@a.CancelledCount</strong></span>
+            <span class="legend-item"><span class="legend-dot" style="background:#fb923c"></span>Vắng mặt: <strong>@a.NoShowCount</strong></span>
+        </div>
+    </div>
+</div>
+
+<div class="surface-card animate-fade-up" style="margin-bottom:18px;">
+    <div class="card-head">
+        <div>
+            <h2>Khung giờ đông bệnh nhân nhất</h2>
+            <p style="font-size:12.5px;color:var(--muted);margin-top:2px;">Mật độ đặt khám theo thứ trong tuần và khung giờ 07:00 – 17:00 giúp điều phối ca làm việc hợp lý.</p>
+        </div>
+        <span class="pill pill-teal">@(a.RatedVisitsCount > 0 ? $"★ {a.AverageRating:0.0}/5 ({a.RatedVisitsCount} lượt)" : $"{a.TotalVisits} lượt khám")</span>
+    </div>
+    <div class="heatmap-wrap" id="peak-heatmap-chart"></div>
+</div>
+
+<div class="charts-grid charts-grid-alt animate-fade-up">
+    <div class="surface-card">
+        <div class="card-head"><h2>Thống kê theo chuyên khoa</h2></div>
+        <div class="stack-form">
+            @{ int maxSpec = Math.Max(1, a.BySpecialty.Select(x => x.Total).DefaultIfEmpty(1).Max()); }
+            @foreach (var sp in a.BySpecialty)
+            {
+                int w = (int)Math.Round(100.0 * sp.Total / maxSpec);
+                <div>
+                    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-bottom:5px;">
+                        <strong>@sp.SpecialtyName</strong>
+                        <span style="color:var(--muted);"><strong style="color:var(--ink);">@sp.Total</strong> hẹn (@sp.Confirmed OK · @sp.Pending chờ)</span>
+                    </div>
+                    <div class="progress-track"><div class="progress-fill" style="width:@w%"></div></div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="surface-card table-card">
+        <div class="table-card-head"><h2>Hiệu suất &amp; tải làm việc bác sĩ</h2></div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Bác sĩ</th><th>Ca</th><th>Giữ chỗ</th><th>Lấp đầy</th></tr></thead>
+                <tbody>
+                    @foreach (var doc in a.DoctorPerformance)
+                    {
+                        <tr>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="cell-primary">@doc.DoctorName</span>
+                                    <span class="cell-sub">@doc.SpecialtyName</span>
+                                </div>
+                            </td>
+                            <td style="font-variant-numeric:tabular-nums;">@doc.TotalShifts</td>
+                            <td style="font-variant-numeric:tabular-nums;white-space:nowrap;">@doc.ActiveVisits / @doc.TotalCapacitySlots</td>
+                            <td style="min-width:110px;">
+                                <div style="display:flex;align-items:center;gap:8px;">
+                                    <div class="progress-track"><div class="progress-fill" style="width:@Math.Min(100, doc.UtilizationPercent)%"></div></div>
+                                    <span style="font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;">@doc.UtilizationPercent%</span>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/charts.js" asp-append-version="true"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            window.CareFlowCharts.renderStackedBarChart("daily-trend-chart", @Html.Raw(trendJson));
+            window.CareFlowCharts.renderDonutChart("status-donut-chart", [
+                { label: "Hoàn tất", value: @a.CompletedCount, color: "#10b981" },
+                { label: "Đang khám", value: @a.InProgressCount, color: "#06b6d4" },
+                { label: "Đã xác nhận", value: @a.ConfirmedCount, color: "#14b8a6" },
+                { label: "Chờ xác nhận", value: @a.PendingCount, color: "#f59e0b" },
+                { label: "Đã hủy", value: @a.CancelledCount, color: "#f43f5e" },
+                { label: "Vắng mặt", value: @a.NoShowCount, color: "#fb923c" }
+            ], "Tổng lịch");
+            window.CareFlowCharts.renderHeatmapChart("peak-heatmap-chart", @Html.Raw(heatmapJson));
+        });
+    </script>
+}

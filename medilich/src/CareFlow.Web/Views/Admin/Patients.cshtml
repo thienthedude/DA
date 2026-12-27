@@ -1,0 +1,191 @@
+@model AdminPatientsViewModel
+@{
+    ViewData["Title"] = "Hồ sơ bệnh nhân";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div><span class="page-eyebrow">Danh bạ &amp; Lịch sử khám</span><h1>Hồ sơ bệnh nhân</h1><p class="subtitle">Tra cứu nhanh thông tin liên hệ, xem chi tiết lịch sử khám và đặt lịch hộ.</p></div>
+    <button type="button" class="btn btn-primary" data-open-overlay="create-pat-modal">+ Thêm bệnh nhân</button>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Patients" class="toolbar-filters">
+        <div class="field" style="flex:1;min-width:220px;"><label>Tìm kiếm</label><input type="text" name="q" value="@Model.Query" placeholder="Họ tên, số điện thoại, email..." /></div>
+        <button type="submit" class="btn btn-primary">Tìm kiếm</button>
+    </form>
+    <span class="toolbar-count">@Model.Pagination.TotalCount hồ sơ</span>
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Bệnh nhân</th><th>Ngày sinh / Giới</th><th>Liên hệ</th><th>Tài khoản</th><th>Lịch hẹn</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var p in Model.Patients)
+                {
+                    <tr>
+                        <td><div class="cell-stack"><span class="cell-primary">@p.Name</span><span class="cell-sub">@p.Address</span></div></td>
+                        <td><div class="cell-stack"><span class="cell-primary">@(p.DateOfBirth?.ToString("dd/MM/yyyy", inv) ?? "—")</span><span class="cell-sub">@p.Gender</span></div></td>
+                        <td><div class="cell-stack"><span class="cell-primary">@p.Phone</span><span class="cell-sub">@p.Email</span></div></td>
+                        <td>@if (p.UserName is not null) { <code>@p.UserName</code> } else { <span class="cell-sub">Chưa gắn</span> }</td>
+                        <td><span class="pill pill-neutral">@p.ActiveVisits giữ chỗ / @p.TotalVisits tổng</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="openPatient360(@p.Id)">Xem chi tiết</button>
+                                <button type="button" class="btn btn-outline btn-sm"
+                                        data-id="@p.Id" data-name="@p.Name" data-dob="@(p.DateOfBirth?.ToString("yyyy-MM-dd", inv) ?? "")"
+                                        data-gender="@p.Gender" data-phone="@p.Phone" data-email="@p.Email"
+                                        data-address="@p.Address" data-notes="@p.Notes" data-stamp="@p.ConcurrencyStamp"
+                                        onclick="openEditPatient(this)">Sửa</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @await Html.PartialAsync("_Pagination", Model.Pagination)
+</div>
+
+<div class="overlay-backdrop" id="patient-360-drawer" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="drawer-panel" style="width:min(500px, 100%);">
+        <div class="drawer-head">
+            <h3 id="p360-name">Chi tiết hồ sơ bệnh nhân</h3>
+            <button type="button" class="icon-btn" data-close-overlay>×</button>
+        </div>
+        <div id="p360-body" style="display:grid;gap:14px;">
+            <p style="color:var(--muted);">Đang tải hồ sơ...</p>
+        </div>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="create-pat-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Thêm hồ sơ bệnh nhân</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="CreatePatient" method="post" class="grid-form">
+            <div class="field field-full"><label>Họ và tên *</label><input type="text" name="name" required /></div>
+            <div class="field"><label>Ngày sinh</label><input type="date" name="dateOfBirth" /></div>
+            <div class="field"><label>Giới tính</label><select name="gender"><option value="Nam">Nam</option><option value="Nữ">Nữ</option><option value="Khác">Khác</option></select></div>
+            <div class="field"><label>Số điện thoại</label><input type="text" name="phone" /></div>
+            <div class="field"><label>Email</label><input type="email" name="email" /></div>
+            <div class="field field-full"><label>Địa chỉ</label><input type="text" name="address" /></div>
+            <div class="field field-full"><label>Ghi chú hành chính</label><textarea name="notes" rows="2"></textarea></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu hồ sơ</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="edit-pat-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Cập nhật hồ sơ bệnh nhân</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="UpdatePatient" method="post" class="grid-form">
+            <input type="hidden" name="id" id="ep-id" /><input type="hidden" name="concurrencyStamp" id="ep-stamp" />
+            <div class="field field-full"><label>Họ và tên *</label><input type="text" name="name" id="ep-name" required /></div>
+            <div class="field"><label>Ngày sinh</label><input type="date" name="dateOfBirth" id="ep-dob" /></div>
+            <div class="field"><label>Giới tính</label><select name="gender" id="ep-gender"><option value="Nam">Nam</option><option value="Nữ">Nữ</option><option value="Khác">Khác</option></select></div>
+            <div class="field"><label>Số điện thoại</label><input type="text" name="phone" id="ep-phone" /></div>
+            <div class="field"><label>Email</label><input type="email" name="email" id="ep-email" /></div>
+            <div class="field field-full"><label>Địa chỉ</label><input type="text" name="address" id="ep-address" /></div>
+            <div class="field field-full"><label>Ghi chú hành chính</label><textarea name="notes" id="ep-notes" rows="2"></textarea></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openEditPatient(btn) {
+            const d = btn.dataset;
+            document.getElementById("ep-id").value = d.id;
+            document.getElementById("ep-name").value = d.name;
+            document.getElementById("ep-dob").value = d.dob;
+            document.getElementById("ep-gender").value = d.gender;
+            document.getElementById("ep-phone").value = d.phone;
+            document.getElementById("ep-email").value = d.email;
+            document.getElementById("ep-address").value = d.address;
+            document.getElementById("ep-notes").value = d.notes;
+            document.getElementById("ep-stamp").value = d.stamp;
+            window.CareFlowUI.openOverlay("edit-pat-modal");
+        }
+
+        async function openPatient360(patientId) {
+            const body = document.getElementById("p360-body");
+            const title = document.getElementById("p360-name");
+            title.textContent = "Chi tiết hồ sơ bệnh nhân";
+            body.innerHTML = `<p style="color:var(--muted);">Đang tải dữ liệu hồ sơ...</p>`;
+            window.CareFlowUI.openOverlay("patient-360-drawer");
+
+            try {
+                const resp = await fetch(`/api/v1/admin/patients/${patientId}/summary`, { cache: "no-store" });
+                if (!resp.ok) throw new Error("Không thể tải hồ sơ");
+                const data = await resp.json();
+                const p = data.patient;
+                title.textContent = p.name;
+
+                body.innerHTML = "";
+                const infoCard = document.createElement("div");
+                infoCard.className = "slot-summary-box";
+                infoCard.style.marginBottom = "0";
+                infoCard.innerHTML = `<div class="sub"><strong>SĐT:</strong> <span data-f="phone"></span> · <strong>Giới:</strong> <span data-f="gender"></span></div><div class="sub"><strong>Email:</strong> <span data-f="email"></span></div><div class="sub"><strong>Địa chỉ:</strong> <span data-f="addr"></span></div>`;
+                infoCard.querySelector('[data-f="phone"]').textContent = p.phone || "—";
+                infoCard.querySelector('[data-f="gender"]').textContent = p.gender || "—";
+                infoCard.querySelector('[data-f="email"]').textContent = p.email || "—";
+                infoCard.querySelector('[data-f="addr"]').textContent = p.address || "—";
+                body.appendChild(infoCard);
+
+                const stats = document.createElement("div");
+                stats.className = "p360-stats";
+                [
+                    { label: "Đã xác nhận", val: data.confirmedCount },
+                    { label: "Chờ duyệt", val: data.pendingCount },
+                    { label: "Đã tiếp đón", val: data.checkedInCount },
+                    { label: "Đã hủy", val: data.cancelledCount }
+                ].forEach(s => {
+                    const box = document.createElement("div");
+                    box.className = "p360-stat";
+                    box.innerHTML = `<strong></strong><small></small>`;
+                    box.querySelector("strong").textContent = String(s.val);
+                    box.querySelector("small").textContent = s.label;
+                    stats.appendChild(box);
+                });
+                body.appendChild(stats);
+
+                const actionRow = document.createElement("div");
+                actionRow.className = "row-actions";
+                actionRow.innerHTML = `<a href="/" class="btn btn-primary btn-sm">+ Đặt lịch hộ cho bệnh nhân này</a>`;
+                body.appendChild(actionRow);
+
+                const head = document.createElement("strong");
+                head.style.fontSize = "13.5px";
+                head.textContent = `Lịch sử đặt khám gần đây (${data.recentVisits.length})`;
+                body.appendChild(head);
+
+                const list = document.createElement("div");
+                list.className = "p360-visit-list";
+                if (data.recentVisits.length === 0) {
+                    const empty = document.createElement("p");
+                    empty.style.color = "var(--muted)";
+                    empty.style.fontSize = "13px";
+                    empty.textContent = "Bệnh nhân chưa có lịch hẹn nào.";
+                    list.appendChild(empty);
+                } else {
+                    data.recentVisits.forEach(v => {
+                        const row = document.createElement("div");
+                        row.className = "p360-visit-item";
+                        const dt = (v.start || "").replace("T", " ").slice(0, 16);
+                        const statusMap = { 0: "Chờ xác nhận", 1: "Đã xác nhận", 2: "Đã hủy", Pending: "Chờ xác nhận", Confirmed: "Đã xác nhận", Cancelled: "Đã hủy" };
+                        row.innerHTML = `<div class="cell-stack"><span class="cell-primary"></span><span class="cell-sub"></span></div><a class="btn btn-outline btn-sm">QR</a>`;
+                        row.querySelector(".cell-primary").textContent = `${v.bookingCode} · ${dt}`;
+                        row.querySelector(".cell-sub").textContent = `${v.doctorName} (${v.specialtyName}) · ${statusMap[v.status] || v.status}`;
+                        row.querySelector("a").href = `/Appointments/Ticket/${v.id}`;
+                        list.appendChild(row);
+                    });
+                }
+                body.appendChild(list);
+            } catch (e) {
+                body.innerHTML = `<div class="alert alert-danger">Không thể tải hồ sơ bệnh nhân.</div>`;
+            }
+        }
+    </script>
+}
