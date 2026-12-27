@@ -1,0 +1,186 @@
+@model AdminShiftsViewModel
+@{
+    ViewData["Title"] = "Quản lý ca làm việc & nghỉ phép";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div><span class="page-eyebrow">Lịch làm việc bác sĩ</span><h1>Ca làm việc &amp; Lịch nghỉ</h1><p class="subtitle">Khai báo ca khám, chặn giờ nghỉ phép, tự động tránh trùng ca và bảo vệ lịch hẹn đã đặt.</p></div>
+    <div class="row-actions">
+        <button type="button" class="btn btn-outline" data-open-overlay="admin-blockout-modal">+ Chặn giờ / Nghỉ</button>
+        <button type="button" class="btn btn-secondary" data-open-overlay="admin-bulk-shift">+ Tạo hàng loạt</button>
+        <button type="button" class="btn btn-primary" data-open-overlay="admin-new-shift">+ Thêm ca đơn</button>
+    </div>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Shifts" class="toolbar-filters">
+        <div class="field">
+            <label>Bác sĩ</label>
+            <select name="doctorId"><option value="">Tất cả bác sĩ</option>@foreach (var d in Model.Doctors) { <option value="@d.Id" selected="@(d.Id == Model.DoctorId)">@d.Name (@d.SpecialtyName)</option> }</select>
+        </div>
+        <div class="field"><label>Từ ngày</label><input type="date" name="from" value="@Model.FromDay.ToString("yyyy-MM-dd", inv)" /></div>
+        <button type="submit" class="btn btn-primary">Lọc ca</button>
+    </form>
+    <span class="toolbar-count">@Model.Pagination.TotalCount ca</span>
+</div>
+
+<div class="surface-card table-card animate-fade-up" style="margin-bottom:20px;">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Ngày</th><th>Bác sĩ</th><th>Khung giờ</th><th>Thời lượng</th><th>Phòng</th><th>Đặt chỗ / Sức chứa</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var s in Model.Shifts)
+                {
+                    int pct = s.TotalCapacity > 0 ? (int)Math.Round(100.0 * s.ActiveBookings / s.TotalCapacity) : 0;
+                    <tr>
+                        <td><strong>@s.Start.ToString("dd/MM/yyyy", inv)</strong></td>
+                        <td><div class="cell-stack"><span class="cell-primary">@s.DoctorName</span><span class="cell-sub">@s.SpecialtyName</span></div></td>
+                        <td class="ts-cell" style="font-weight:700;">@s.Start.ToString("HH:mm", inv) – @s.End.ToString("HH:mm", inv)</td>
+                        <td>@s.DurationMinutes phút</td>
+                        <td>@s.ClinicRoom</td>
+                        <td style="min-width:140px;">
+                            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;"><strong>@s.ActiveBookings / @s.TotalCapacity</strong><span style="color:var(--muted);">@pct%</span></div>
+                            <div class="progress-track"><div class="progress-fill" style="width:@pct%"></div></div>
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-outline btn-sm"
+                                        data-id="@s.Id" data-doc="@s.DoctorId" data-day="@s.Start.ToString("yyyy-MM-dd", inv)"
+                                        data-start="@s.Start.ToString("HH:mm", inv)" data-end="@s.End.ToString("HH:mm", inv)"
+                                        data-dur="@s.DurationMinutes" data-room="@s.ClinicRoom" data-stamp="@s.ConcurrencyStamp"
+                                        onclick="openAdminEditShift(this)">Sửa</button>
+                                <form asp-action="DeleteShift" method="post" class="inline-form" onsubmit="return confirm('Xóa ca làm việc này?');">
+                                    <input type="hidden" name="shiftId" value="@s.Id" /><button type="submit" class="btn btn-danger btn-sm">Xóa</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @await Html.PartialAsync("_Pagination", Model.Pagination)
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-card-head">
+        <h2>Lịch nghỉ / Khung giờ chặn bác sĩ</h2>
+        <span class="toolbar-count">@Model.Blockouts.Count mục</span>
+    </div>
+    @if (Model.Blockouts.Count == 0)
+    {
+        <div style="padding:18px;color:var(--muted);font-size:13.5px;">Chưa có khung giờ tạm chặn nào từ ngày @Model.FromDay.ToString("dd/MM/yyyy", inv).</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Ngày</th><th>Bác sĩ</th><th>Khoảng giờ</th><th>Lý do</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                    @foreach (var b in Model.Blockouts)
+                    {
+                        <tr>
+                            <td><strong>@b.Start.ToString("dd/MM/yyyy", inv)</strong></td>
+                            <td><div class="cell-stack"><span class="cell-primary">@b.DoctorName</span><span class="cell-sub">@b.SpecialtyName</span></div></td>
+                            <td class="ts-cell">@b.Start.ToString("HH:mm", inv) – @b.End.ToString("HH:mm", inv)</td>
+                            <td>@b.Reason</td>
+                            <td>
+                                <form asp-action="DeleteBlockout" method="post" class="inline-form">
+                                    <input type="hidden" name="blockoutId" value="@b.Id" />
+                                    <button type="submit" class="btn btn-danger btn-sm">Gỡ chặn</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="overlay-backdrop modal-center" id="admin-blockout-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Chặn khung giờ / Nghỉ phép bác sĩ</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="CreateBlockout" method="post" class="grid-form">
+            <div class="field field-full"><label>Bác sĩ *</label><select name="doctorId" required>@foreach (var d in Model.Doctors) { <option value="@d.Id">@d.Name (@d.SpecialtyName)</option> }</select></div>
+            <div class="field field-full"><label>Ngày áp dụng *</label><input type="date" name="day" value="@Model.Today.AddDays(1).ToString("yyyy-MM-dd", inv)" required /></div>
+            <div class="field"><label>Từ giờ *</label><input type="time" name="startTime" value="10:00" required /></div>
+            <div class="field"><label>Đến giờ *</label><input type="time" name="endTime" value="12:00" required /></div>
+            <div class="field field-full"><label>Lý do *</label><input type="text" name="reason" placeholder="Ví dụ: Hội chẩn khoa, nghỉ phép đột xuất..." required /></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu lịch chặn</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="admin-new-shift" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Thêm ca làm việc</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="CreateShift" method="post" class="grid-form">
+            <div class="field field-full"><label>Bác sĩ *</label><select name="doctorId" required>@foreach (var d in Model.Doctors) { <option value="@d.Id">@d.Name (@d.SpecialtyName)</option> }</select></div>
+            <div class="field field-full"><label>Ngày khám *</label><input type="date" name="day" value="@Model.Today.AddDays(1).ToString("yyyy-MM-dd", inv)" required /></div>
+            <div class="field"><label>Giờ bắt đầu *</label><input type="time" name="startTime" value="08:00" required /></div>
+            <div class="field"><label>Giờ kết thúc *</label><input type="time" name="endTime" value="12:00" required /></div>
+            <div class="field"><label>Thời lượng</label><select name="durationMinutes"><option value="15">15 phút</option><option value="20">20 phút</option><option value="30" selected>30 phút</option><option value="45">45 phút</option></select></div>
+            <div class="field"><label>Phòng khám</label><input type="text" name="clinicRoom" placeholder="Mặc định theo bác sĩ" /></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu ca</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="admin-bulk-shift" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Tạo nhanh ca làm việc hàng loạt</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="CreateBulkShifts" method="post" class="grid-form">
+            <div class="field field-full"><label>Bác sĩ *</label><select name="doctorId" required>@foreach (var d in Model.Doctors) { <option value="@d.Id">@d.Name (@d.SpecialtyName)</option> }</select></div>
+            <div class="field"><label>Từ ngày *</label><input type="date" name="fromDay" value="@Model.Today.AddDays(1).ToString("yyyy-MM-dd", inv)" required /></div>
+            <div class="field"><label>Đến ngày *</label><input type="date" name="toDay" value="@Model.Today.AddDays(14).ToString("yyyy-MM-dd", inv)" required /></div>
+            <div class="field field-full">
+                <label>Các thứ trong tuần *</label>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                    @foreach (var item in new[] { (1, "T2"), (2, "T3"), (3, "T4"), (4, "T5"), (5, "T6"), (6, "T7"), (0, "CN") })
+                    {
+                        <label class="checkbox-label"><input type="checkbox" name="daysOfWeek" value="@item.Item1" checked="@(item.Item1 is >= 1 and <= 5)" /><span>@item.Item2</span></label>
+                    }
+                </div>
+            </div>
+            <div class="field"><label>Giờ bắt đầu *</label><input type="time" name="startTime" value="13:30" required /></div>
+            <div class="field"><label>Giờ kết thúc *</label><input type="time" name="endTime" value="17:00" required /></div>
+            <div class="field"><label>Thời lượng</label><select name="durationMinutes"><option value="20">20 phút</option><option value="30" selected>30 phút</option><option value="45">45 phút</option></select></div>
+            <div class="field"><label>Phòng khám</label><input type="text" name="clinicRoom" /></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Tạo ca hàng loạt</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="admin-edit-shift" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Sửa ca làm việc</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="UpdateShift" method="post" class="grid-form">
+            <input type="hidden" name="shiftId" id="aes-id" /><input type="hidden" name="doctorId" id="aes-doc" /><input type="hidden" name="concurrencyStamp" id="aes-stamp" />
+            <div class="field field-full"><label>Ngày khám *</label><input type="date" name="day" id="aes-day" required /></div>
+            <div class="field"><label>Giờ bắt đầu *</label><input type="time" name="startTime" id="aes-start" required /></div>
+            <div class="field"><label>Giờ kết thúc *</label><input type="time" name="endTime" id="aes-end" required /></div>
+            <div class="field"><label>Thời lượng (phút)</label><input type="number" name="durationMinutes" id="aes-dur" min="5" max="120" required /></div>
+            <div class="field"><label>Phòng khám</label><input type="text" name="clinicRoom" id="aes-room" /></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openAdminEditShift(btn) {
+            const d = btn.dataset;
+            document.getElementById("aes-id").value = d.id;
+            document.getElementById("aes-doc").value = d.doc;
+            document.getElementById("aes-day").value = d.day;
+            document.getElementById("aes-start").value = d.start;
+            document.getElementById("aes-end").value = d.end;
+            document.getElementById("aes-dur").value = d.dur;
+            document.getElementById("aes-room").value = d.room;
+            document.getElementById("aes-stamp").value = d.stamp;
+            window.CareFlowUI.openOverlay("admin-edit-shift");
+        }
+    </script>
+}

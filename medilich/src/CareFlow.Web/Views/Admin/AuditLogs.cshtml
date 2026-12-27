@@ -1,0 +1,140 @@
+@model AdminAuditLogsViewModel
+@{
+    ViewData["Title"] = "Lịch sử thao tác";
+    ViewData["RealtimePage"] = "audit";
+    var inv = CultureInfo.InvariantCulture;
+
+    static (string Label, string Css) FormatAction(string action) => action switch
+    {
+        "BOOK_CREATED" => ("Đặt lịch mới", "status-confirmed"),
+        "BOOK_CONFIRMED" => ("Xác nhận lịch", "status-confirmed"),
+        "BOOK_CHECKED_IN" => ("Tiếp đón khám", "status-confirmed"),
+        "BOOK_RESCHEDULED" => ("Đổi khung giờ", "status-pending"),
+        "BOOK_CANCELLED" => ("Hủy lịch hẹn", "status-cancelled"),
+        "WAITLIST_JOINED" => ("Đăng ký hàng chờ", "status-pending"),
+        "BLOCKOUT_CREATED" => ("Chặn giờ bác sĩ", "status-pending"),
+        "BLOCKOUT_DELETED" => ("Gỡ chặn giờ", "status-confirmed"),
+        "SHIFT_CREATED" or "SHIFT_BULK_CREATED" => ("Tạo ca làm việc", "status-confirmed"),
+        "SHIFT_UPDATED" => ("Cập nhật ca", "status-pending"),
+        "SHIFT_DELETED" => ("Xóa ca trống", "status-cancelled"),
+        "SPECIALTY_CREATED" => ("Thêm chuyên khoa", "status-confirmed"),
+        "SPECIALTY_UPDATED" => ("Cập nhật chuyên khoa", "status-pending"),
+        "SPECIALTY_DELETED" => ("Xóa chuyên khoa", "status-cancelled"),
+        "DOCTOR_CREATED" => ("Thêm bác sĩ", "status-confirmed"),
+        "DOCTOR_UPDATED" => ("Cập nhật bác sĩ", "status-pending"),
+        "PATIENT_CREATED" => ("Thêm bệnh nhân", "status-confirmed"),
+        "PATIENT_UPDATED" => ("Cập nhật bệnh nhân", "status-pending"),
+        "DEPENDENT_CREATED" => ("Thêm người thân", "status-confirmed"),
+        "VISIT_RATED" => ("Đánh giá dịch vụ", "status-confirmed"),
+        "LOGIN_LOCKED" => ("Tạm khóa đăng nhập", "status-cancelled"),
+        "SYSTEM_BACKUP" => ("Sao lưu dữ liệu", "status-confirmed"),
+        "SYSTEM_DEMO_RESET" => ("Nạp dữ liệu minh họa", "status-pending"),
+        "SYSTEM_CLEAR_DATA" or "SYSTEM_DATA_CLEARED" or "SYSTEM_OPERATIONAL_CLEARED" => ("Dọn dữ liệu sạch", "status-pending"),
+        "USER_REGISTERED" => ("Đăng ký mới", "status-confirmed"),
+        "USER_TOGGLED" => ("Đổi trạng thái TK", "status-pending"),
+        "USER_PASSWORD_RESET" => ("Đặt lại mật khẩu", "status-pending"),
+        _ => (action, "status-muted")
+    };
+
+    static string FormatRole(string role) => role switch
+    {
+        "Admin" => "Quản trị viên",
+        "Doctor" => "Bác sĩ",
+        "Patient" => "Bệnh nhân",
+        _ => role
+    };
+
+    static string FormatEntity(string entityType) => entityType switch
+    {
+        "Visit" => "Lịch hẹn",
+        "Shift" => "Ca làm việc",
+        "Doctor" => "Bác sĩ",
+        "Patient" => "Bệnh nhân",
+        "Specialty" => "Chuyên khoa",
+        "AppUser" => "Tài khoản",
+        "Waitlist" => "Hàng chờ",
+        "Security" => "Bảo mật",
+        "System" => "Hệ thống",
+        _ => entityType
+    };
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Theo dõi vận hành · Giờ VN</span>
+        <h1>Lịch sử thao tác</h1>
+        <p class="subtitle">Ghi nhận mọi thao tác đặt, xác nhận, đổi, hủy lịch và thay đổi ca làm việc · Cập nhật lúc <strong>@Model.GeneratedAtVietnam.ToString("HH:mm:ss dd/MM/yyyy", inv)</strong>.</p>
+    </div>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="AuditLogs" class="toolbar-filters">
+        <div class="field" style="width:180px;">
+            <label for="a-entity">Đối tượng</label>
+            <select id="a-entity" name="entityType">
+                <option value="all" selected="@(Model.EntityType == "all")">Tất cả đối tượng</option>
+                <option value="Visit" selected="@(Model.EntityType == "Visit")">Lịch hẹn</option>
+                <option value="Shift" selected="@(Model.EntityType == "Shift")">Ca làm việc</option>
+                <option value="Doctor" selected="@(Model.EntityType == "Doctor")">Bác sĩ</option>
+                <option value="Patient" selected="@(Model.EntityType == "Patient")">Bệnh nhân</option>
+                <option value="Specialty" selected="@(Model.EntityType == "Specialty")">Chuyên khoa</option>
+                <option value="AppUser" selected="@(Model.EntityType == "AppUser")">Tài khoản</option>
+                <option value="Security" selected="@(Model.EntityType == "Security")">Bảo mật</option>
+                <option value="System" selected="@(Model.EntityType == "System")">Hệ thống</option>
+            </select>
+        </div>
+        <div class="field" style="flex:1;min-width:220px;">
+            <label for="a-q">Tìm kiếm</label>
+            <input id="a-q" type="text" name="q" value="@Model.Query" placeholder="Mã lịch CF-..., tài khoản, nội dung..." />
+        </div>
+        <button type="submit" class="btn btn-primary">Lọc lịch sử</button>
+    </form>
+    <span class="toolbar-count">@Model.Pagination.TotalCount sự kiện</span>
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Thời điểm (Giờ VN)</th>
+                    <th>Người thực hiện</th>
+                    <th>Hành động</th>
+                    <th>Mã đối tượng</th>
+                    <th>Chi tiết</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Logs.Count == 0)
+                {
+                    <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px;">Chưa có sự kiện nào khớp điều kiện lọc.</td></tr>
+                }
+                else
+                {
+                    @foreach (var log in Model.Logs)
+                    {
+                        var (actLabel, actCss) = FormatAction(log.Action);
+                        <tr>
+                            <td class="ts-cell">@log.OccurredAtVietnam.ToString("dd/MM/yyyy HH:mm:ss", inv)</td>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="cell-primary">@log.ActorUserName</span>
+                                    <span class="cell-sub">@FormatRole(log.ActorRole)</span>
+                                </div>
+                            </td>
+                            <td><span class="status-badge @actCss">@actLabel</span></td>
+                            <td>
+                                <div class="cell-stack">
+                                    <code>@log.EntityRef</code>
+                                    <span class="cell-sub">@FormatEntity(log.EntityType)</span>
+                                </div>
+                            </td>
+                            <td style="color:var(--ink-2);min-width:220px;">@log.Summary</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    @await Html.PartialAsync("_Pagination", Model.Pagination)
+</div>
