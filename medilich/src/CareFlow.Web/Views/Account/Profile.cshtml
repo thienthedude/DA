@@ -1,0 +1,54 @@
+@model UserProfileDto
+@{ ViewData["Title"] = "Hồ sơ cá nhân"; }
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="pill pill-teal">@Model.RoleCode</span>
+        <h1>Hồ sơ cá nhân</h1>
+        <p class="subtitle">Quản lý thông tin hành chính và bảo mật tài khoản của riêng bạn.</p>
+    </div>
+</div>
+
+<div class="profile-grid animate-fade-up">
+    <div class="surface-card">
+        <div class="card-head"><h2>Thông tin hồ sơ</h2><span class="muted-code">@@@Model.UserName</span></div>
+        @if (Model.RoleCode == "Doctor")
+        {
+            <div class="info-banner"><strong>@Model.DoctorTitle · @Model.DoctorSpecialty</strong><span>Phòng khám @Model.DoctorRoom · @Model.DoctorYearsExperience năm kinh nghiệm</span></div>
+        }
+        <form asp-action="UpdateProfile" method="post" class="grid-form">
+            <div class="field field-full"><label>Họ và tên</label><input name="fullName" value="@Model.FullName" required /></div>
+            <div class="field"><label>Email</label><input name="email" type="email" value="@Model.Email" /></div>
+            @if (Model.RoleCode == "Patient")
+            {
+                <div class="field"><label>Số điện thoại</label><input name="phone" value="@Model.Phone" /></div>
+                <div class="field"><label>Ngày sinh</label><input name="dateOfBirth" type="date" value="@(Model.DateOfBirth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "")" /></div>
+                <div class="field">
+                    <label>Giới tính</label>
+                    <select name="gender">
+                        <option value="Nam" selected="@(Model.Gender == "Nam")">Nam</option>
+                        <option value="Nữ" selected="@(Model.Gender == "Nữ")">Nữ</option>
+                        <option value="Khác" selected="@(Model.Gender == "Khác")">Khác</option>
+                    </select>
+                </div>
+                <div class="field field-full"><label>Địa chỉ</label><input name="address" value="@Model.Address" /></div>
+                <div class="field field-full"><label>Ghi chú hành chính <small>(Không nhập thông tin chẩn đoán)</small></label><textarea name="notes" rows="3">@Model.Notes</textarea></div>
+            }
+            else
+            {
+                <input type="hidden" name="gender" value="@Model.Gender" /><input type="hidden" name="phone" value="" /><input type="hidden" name="address" value="" /><input type="hidden" name="notes" value="" />
+            }
+            <div class="field-full form-actions-end"><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
+        </form>
+    </div>
+
+    <div class="surface-card">
+        <div class="card-head"><h2>Đổi mật khẩu</h2></div>
+        <form asp-action="ChangePassword" method="post" class="stack-form">
+            <div class="field"><label>Mật khẩu hiện tại</label><input name="currentPassword" type="password" required /></div>
+            <div class="field"><label>Mật khẩu mới <small>(≥ 6 ký tự)</small></label><input name="newPassword" type="password" minlength="6" required /></div>
+            <div class="field"><label>Nhập lại mật khẩu mới</label><input name="confirmNewPassword" type="password" minlength="6" required /></div>
+            <button type="submit" class="btn btn-outline btn-block">Cập nhật mật khẩu</button>
+        </form>
+    </div>
+</div>

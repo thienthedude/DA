@@ -1,0 +1,122 @@
+@model FamilyDependentsViewModel
+@{
+    ViewData["Title"] = "Hồ sơ người thân";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Quản lý hồ sơ gia đình · Đặt lịch nhanh cho người thân</span>
+        <h1>Hồ sơ người thân</h1>
+        <p class="subtitle">Thêm thông tin con cái, bố mẹ hoặc người thân để đặt lịch khám và theo dõi phiếu hẹn QR tập trung trên cùng một tài khoản (tối đa 10 hồ sơ).</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-open-overlay="add-dependent-modal">+ Thêm người thân</button>
+</div>
+
+@if (Model.Dependents.Count == 0)
+{
+    <section class="empty-hero animate-fade-up">
+        <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+        <h3>Chưa có hồ sơ người thân nào</h3>
+        <p>Bạn có thể lưu sẵn thông tin người thân để chọn đặt lịch ngay trong 1 chạm ở màn hình Tìm giờ khám.</p>
+        <div class="empty-actions">
+            <button type="button" class="btn btn-primary" data-open-overlay="add-dependent-modal">+ Thêm hồ sơ người thân đầu tiên</button>
+        </div>
+    </section>
+}
+else
+{
+    <div class="doctor-card-grid animate-fade-up">
+        @foreach (var d in Model.Dependents)
+        {
+            var initial = string.IsNullOrWhiteSpace(d.Name) ? "N" : d.Name.Trim()[0].ToString().ToUpperInvariant();
+            <article class="doctor-dir-card">
+                <div class="doctor-dir-top">
+                    <span class="doctor-dir-avatar">@initial</span>
+                    <div style="min-width:0;flex:1;">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <strong style="font-size:15.5px;">@d.Name</strong>
+                            <span class="pill pill-teal">@d.Relationship</span>
+                        </div>
+                        <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">
+                            @d.Gender @(d.DateOfBirth.HasValue ? $"· Sinh ngày {d.DateOfBirth.Value.ToString("dd/MM/yyyy", inv)}" : "")
+                            @(!string.IsNullOrWhiteSpace(d.Phone) ? $"· SĐT {d.Phone}" : "")
+                        </div>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(d.Notes))
+                {
+                    <p class="doctor-dir-bio" style="margin:0;">Ghi chú hành chính: @d.Notes</p>
+                }
+                <div class="doctor-dir-foot">
+                    <span class="pill pill-neutral">@d.ActiveVisits lịch đang hoạt động</span>
+                    <div class="row-actions">
+                        <a asp-controller="Home" asp-action="Index" asp-route-patientId="@d.Id" class="btn btn-primary btn-sm">Đặt lịch khám</a>
+                        @if (d.ActiveVisits == 0)
+                        {
+                            <form asp-controller="Account" asp-action="DeleteDependent" method="post" class="inline-form" onsubmit="return confirm('Xóa hồ sơ người thân @d.Name?');">
+                                <input type="hidden" name="dependentId" value="@d.Id" />
+                                <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--rose);">Xóa</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+<div class="overlay-backdrop modal-center" id="add-dependent-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="add-dep-title">
+    <div class="modal-panel">
+        <div class="drawer-head">
+            <h3 id="add-dep-title">Thêm hồ sơ người thân</h3>
+            <button type="button" class="icon-btn" data-close-overlay>×</button>
+        </div>
+        <form asp-controller="Account" asp-action="CreateDependent" method="post" class="stack-form">
+            <div class="field">
+                <label for="dep-name">Họ và tên *</label>
+                <input type="text" id="dep-name" name="name" required placeholder="Ví dụ: Nguyễn Minh Khang" />
+            </div>
+            <div class="form-row-2">
+                <div class="field">
+                    <label for="dep-rel">Quan hệ *</label>
+                    <select id="dep-rel" name="relationship" required>
+                        <option value="Con">Con</option>
+                        <option value="Bố / Mẹ">Bố / Mẹ</option>
+                        <option value="Vợ / Chồng">Vợ / Chồng</option>
+                        <option value="Anh / Chị / Em">Anh / Chị / Em</option>
+                        <option value="Người thân khác">Người thân khác</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="dep-gender">Giới tính</label>
+                    <select id="dep-gender" name="gender">
+                        <option value="Nam">Nam</option>
+                        <option value="Nữ">Nữ</option>
+                        <option value="Khác">Khác</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row-2">
+                <div class="field">
+                    <label for="dep-dob">Ngày sinh</label>
+                    <input type="date" id="dep-dob" name="dateOfBirth" />
+                </div>
+                <div class="field">
+                    <label for="dep-phone">Số điện thoại liên hệ</label>
+                    <input type="tel" id="dep-phone" name="phone" placeholder="09xx..." />
+                </div>
+            </div>
+            <div class="field">
+                <label for="dep-notes">Ghi chú hành chính <small>Tùy chọn</small></label>
+                <textarea id="dep-notes" name="notes" rows="2" placeholder="Ví dụ: Số thẻ BHYT, lưu ý đón tiếp..."></textarea>
+            </div>
+            <div class="form-actions-end">
+                <button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button>
+                <button type="submit" class="btn btn-primary" data-loading-text="Đang lưu...">Lưu hồ sơ</button>
+            </div>
+        </form>
+    </div>
+</div>
