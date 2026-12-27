@@ -1,0 +1,239 @@
+@model PatientAppointmentsViewModel
+@{
+    ViewData["Title"] = "Lịch hẹn của tôi";
+    ViewData["RealtimePage"] = "appointments";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Cổng bệnh nhân · Đồng bộ thời gian thực</span>
+        <h1>Lịch hẹn của tôi</h1>
+        <p class="subtitle">Theo dõi đếm ngược giờ khám, mở Phiếu hẹn QR, lưu vào lịch điện thoại hoặc đổi/hủy trước ≥ 2 tiếng.</p>
+    </div>
+    <div class="row-actions">
+        @if (Model.WaitlistCount > 0)
+        {
+            <a asp-action="Waitlist" class="btn btn-outline">🔔 Hàng chờ (@Model.WaitlistCount)</a>
+        }
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">+ Đặt lịch mới</a>
+    </div>
+</div>
+
+<div class="pill-tabs animate-fade-up" role="tablist">
+    <a class="pill-tab @(Model.ActiveTab == "upcoming" ? "active" : "")" asp-action="Index" asp-route-tab="upcoming">Sắp tới (@Model.UpcomingCount)</a>
+    <a class="pill-tab @(Model.ActiveTab == "all" ? "active" : "")" asp-action="Index" asp-route-tab="all">Tất cả (@Model.AllCount)</a>
+    <a class="pill-tab @(Model.ActiveTab == "cancelled" ? "active" : "")" asp-action="Index" asp-route-tab="cancelled">Đã hủy (@Model.CancelledCount)</a>
+</div>
+
+@if (Model.Visits.Count == 0)
+{
+    <section class="empty-hero animate-fade-up">
+        <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></div>
+        <h3>Chưa có lịch hẹn nào trong mục này</h3>
+        <p>Sử dụng công cụ tìm kiếm thông minh CareFlow để chọn khung giờ trống phù hợp nhất với bạn.</p>
+        <div class="empty-actions"><a asp-controller="Home" asp-action="Index" class="btn btn-primary">Tìm giờ khám ngay</a></div>
+    </section>
+}
+else
+{
+    <div class="appointment-grid">
+        @for (int i = 0; i < Model.Visits.Count; i++)
+        {
+            var v = Model.Visits[i];
+            var canModify = BookingPolicy.CanPatientCancelOrReschedule(v.Status, v.Start, Model.NowVietnam);
+            var canSubmitFeedback = BookingPolicy.CanSubmitFeedback(v.Status, v.CheckedInAtVietnam.HasValue).Allowed;
+            var relativeLabel = BookingPolicy.FormatRelativeWindow(v.Start, v.End, Model.NowVietnam);
+            var (badgeClass, statusLabel) = v.Status switch
+            {
+                VisitStatus.Pending => ("status-pending", "Chờ xác nhận"),
+                VisitStatus.Confirmed => ("status-confirmed", "Đã xác nhận"),
+                VisitStatus.InProgress => ("status-inprogress", "Đang khám"),
+                VisitStatus.Completed => ("status-completed", "Hoàn tất khám"),
+                VisitStatus.NoShow => ("status-noshow", "Vắng mặt"),
+                _ => ("status-cancelled", "Đã hủy")
+            };
+            var step2Done = v.Status is VisitStatus.Confirmed or VisitStatus.InProgress or VisitStatus.Completed || v.CheckedInAtVietnam.HasValue;
+            var step3Done = v.Status == VisitStatus.Completed || (v.CheckedInAtVietnam.HasValue && v.Status != VisitStatus.InProgress);
+            var step3Active = v.Status == VisitStatus.InProgress || (!step3Done && step2Done);
+            var step4Done = v.Status == VisitStatus.Completed;
+            var step4Active = !step4Done && step3Done;
+
+            <article class="appt-card" style="--stagger:@(Math.Min(i, 8))">
+                <div class="appt-date-col">
+                    <span class="day">@v.Start.ToString("dd/MM/yyyy", inv)</span>
+                    <span class="time">@v.Start.ToString("HH:mm", inv)</span>
+                    <span class="end">đến @v.End.ToString("HH:mm", inv)</span>
+                </div>
+
+                <div>
+                    <div class="appt-meta-row">
+                        <code class="appt-code">@v.BookingCode</code>
+                        <button type="button" class="copy-code-btn" data-copy-text="@v.BookingCode" title="Sao chép mã hẹn">Sao chép</button>
+                        <span class="status-badge @badgeClass">@statusLabel</span>
+                        @if (v.Status == VisitStatus.Completed)
+                        {
+                            <span class="pill pill-teal">✓ Hoàn tất@(v.CompletedAtVietnam.HasValue ? $" lúc {v.CompletedAtVietnam.Value.ToString("HH:mm", inv)}" : "")@(v.QueueNumber.HasValue ? $" · STT #{v.QueueNumber.Value:00}" : "")</span>
+                        }
+                        else if (v.Status == VisitStatus.InProgress)
+                        {
+                            <span class="pill pill-sky">Đang khám tại phòng @v.ClinicRoom@(v.QueueNumber.HasValue ? $" · STT #{v.QueueNumber.Value:00}" : "")</span>
+                        }
+                        else if (v.CheckedInAtVietnam.HasValue)
+                        {
+                            <span class="pill pill-teal">✓ Đã tiếp đón @(v.QueueNumber.HasValue ? $"· STT #{v.QueueNumber.Value:00}" : "")</span>
+                        }
+                        else if (v.Status is VisitStatus.Pending or VisitStatus.Confirmed)
+                        {
+                            <span class="countdown-pill"
+                                  data-countdown-start="@v.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv)"
+                                  data-countdown-end="@v.End.ToString("yyyy-MM-ddTHH:mm:ss", inv)">@relativeLabel</span>
+                        }
+                        @if (v.Rating.HasValue)
+                        {
+                            <span class="pill pill-sky">★ @v.Rating/5</span>
+                        }
+                    </div>
+                    <h3 class="appt-title">@v.DoctorName · @v.SpecialtyName</h3>
+                    <p class="appt-sub">@v.DoctorTitle · Phòng @v.ClinicRoom · Người khám: <strong>@v.PatientName</strong></p>
+                    @if (v.Status != VisitStatus.Cancelled && v.Status != VisitStatus.NoShow)
+                    {
+                        <ol class="visit-stepper" aria-label="Tiến trình lịch hẹn">
+                            <li class="visit-step is-done">
+                                <span class="visit-step-dot" aria-hidden="true">✓</span>
+                                <span>Đã đặt</span>
+                            </li>
+                            <li class="visit-step-line @(step2Done ? "is-done" : "")" aria-hidden="true"></li>
+                            <li class="visit-step @(step2Done ? "is-done" : "is-active")">
+                                <span class="visit-step-dot" aria-hidden="true">@(step2Done ? "✓" : "2")</span>
+                                <span>Xác nhận</span>
+                            </li>
+                            <li class="visit-step-line @(step3Done || v.Status == VisitStatus.InProgress ? "is-done" : "")" aria-hidden="true"></li>
+                            <li class="visit-step @(step3Done ? "is-done" : (step3Active ? "is-active" : ""))">
+                                <span class="visit-step-dot" aria-hidden="true">@(step3Done ? "✓" : (v.Status == VisitStatus.InProgress ? "●" : "3"))</span>
+                                <span>@(v.Status == VisitStatus.InProgress ? "Đang khám" : "Tiếp đón")</span>
+                            </li>
+                            <li class="visit-step-line @(step4Done ? "is-done" : "")" aria-hidden="true"></li>
+                            <li class="visit-step @(step4Done ? "is-done" : (step4Active ? "is-active" : ""))">
+                                <span class="visit-step-dot" aria-hidden="true">@(step4Done ? "✓" : "4")</span>
+                                <span>Hoàn tất</span>
+                            </li>
+                        </ol>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(v.Reason)) { <p class="appt-note"><strong>Ghi chú:</strong> @v.Reason</p> }
+                    @if (v.Status == VisitStatus.Completed && !string.IsNullOrWhiteSpace(v.Diagnosis))
+                    {
+                        var diagPreview = v.Diagnosis.Length > 150 ? v.Diagnosis[..150] + "…" : v.Diagnosis;
+                        <p class="appt-note">
+                            <strong>Kết luận khám:</strong> @diagPreview
+                            @if (v.FollowUpDate.HasValue)
+                            {
+                                <text> · <strong>Tái khám đề xuất:</strong> @v.FollowUpDate.Value.ToString("dd/MM/yyyy", inv)</text>
+                            }
+                        </p>
+                    }
+                    @if (v.Status == VisitStatus.Cancelled && !string.IsNullOrWhiteSpace(v.CancelReason))
+                    {
+                        <p class="appt-note" style="color:var(--rose);"><strong>Lý do hủy:</strong> @v.CancelReason</p>
+                    }
+                    <div class="timestamp-meta">
+                        <span>Đặt lúc: <strong>@v.CreatedAtVietnam.ToString("dd/MM/yyyy HH:mm:ss", inv)</strong></span>
+                        <span>Cập nhật: <strong>@v.UpdatedAtVietnam.ToString("dd/MM/yyyy HH:mm:ss", inv)</strong></span>
+                    </div>
+                    @if (v.Status is VisitStatus.Pending or VisitStatus.Confirmed && v.Start > Model.NowVietnam && !canModify.Allowed)
+                    {
+                        <p class="appt-note" style="color:var(--amber);">@canModify.ErrorMessage</p>
+                    }
+                </div>
+
+                <div class="appt-actions">
+                    @if (v.Status == VisitStatus.Completed)
+                    {
+                        <a asp-action="Summary" asp-route-id="@v.Id" class="btn btn-primary btn-sm">Xem phiếu kết quả</a>
+                        @if (v.FollowUpDate.HasValue)
+                        {
+                            <a asp-controller="Home" asp-action="Index"
+                               asp-route-specialtyId="@v.SpecialtyId"
+                               asp-route-doctorId="@v.DoctorId"
+                               asp-route-day="@v.FollowUpDate.Value.ToString("yyyy-MM-dd", inv)"
+                               asp-route-preferredTime="@v.Start.ToString("HH:mm", inv)"
+                               class="btn btn-success btn-sm">Đặt lịch tái khám</a>
+                        }
+                    }
+                    <a asp-action="Ticket" asp-route-id="@v.Id" class="btn btn-secondary btn-sm">Phiếu QR</a>
+                    @if (v.Status is VisitStatus.Pending or VisitStatus.Confirmed or VisitStatus.InProgress)
+                    {
+                        <a asp-action="DownloadIcs" asp-route-id="@v.Id" class="btn btn-outline btn-sm">Lưu vào lịch</a>
+                    }
+                    @if (canSubmitFeedback)
+                    {
+                        <button type="button" class="btn btn-outline btn-sm" data-rate-visit
+                                data-visit-id="@v.Id"
+                                data-visit-label="@v.BookingCode · @v.DoctorName (@v.Start.ToString("dd/MM/yyyy", inv))"
+                                data-current-rating="@(v.Rating ?? 5)"
+                                data-current-comment="@(v.RatingComment ?? "")">
+                            @(v.Rating.HasValue ? $"★ Sửa đánh giá ({v.Rating}/5)" : "★ Đánh giá buổi khám")
+                        </button>
+                    }
+                    @if (canModify.Allowed)
+                    {
+                        <a asp-action="Reschedule" asp-route-id="@v.Id" class="btn btn-outline btn-sm">Đổi giờ</a>
+                        <button type="button" class="btn btn-danger btn-sm" data-cancel-visit
+                                data-visit-id="@v.Id" data-visit-stamp="@v.ConcurrencyStamp"
+                                data-visit-label="@v.BookingCode · @v.DoctorName (@v.Start.ToString("HH:mm dd/MM/yyyy", inv))">Hủy lịch</button>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+
+<div class="overlay-backdrop modal-center" id="cancel-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Xác nhận hủy lịch hẹn</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <p style="color:var(--muted);margin-bottom:14px;">Bạn sắp hủy lịch: <strong id="cancel-visit-label" style="color:var(--ink);"></strong>. Khung giờ sẽ được giải phóng ngay theo thời gian thực.</p>
+        <form asp-action="Cancel" method="post" class="stack-form">
+            <input type="hidden" name="visitId" id="cancel-visit-id" />
+            <input type="hidden" name="concurrencyStamp" id="cancel-visit-stamp" />
+            <div class="field"><label for="cancelReason">Lý do hủy lịch</label><textarea name="cancelReason" id="cancelReason" rows="3" placeholder="Ví dụ: Thay đổi kế hoạch cá nhân..."></textarea></div>
+            <div class="form-actions-end">
+                <button type="button" class="btn btn-ghost" data-close-overlay>Giữ lại lịch</button>
+                <button type="submit" class="btn btn-danger" data-loading-text="Đang hủy lịch...">Xác nhận hủy</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="feedback-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="feedback-modal-title">
+    <div class="modal-panel">
+        <div class="drawer-head">
+            <h3 id="feedback-modal-title">Đánh giá trải nghiệm đặt lịch &amp; đón tiếp</h3>
+            <button type="button" class="icon-btn" data-close-overlay>×</button>
+        </div>
+        <p style="color:var(--muted);margin-bottom:14px;">Lịch hẹn: <strong id="feedback-visit-label" style="color:var(--ink);"></strong></p>
+        <form asp-action="SubmitFeedback" method="post" class="stack-form">
+            <input type="hidden" name="visitId" id="feedback-visit-id" />
+            <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+            <div class="field">
+                <label>Mức độ hài lòng (1 đến 5 sao) *</label>
+                <div class="star-picker" role="radiogroup" aria-label="Chọn số sao đánh giá">
+                    @for (int s = 1; s <= 5; s++)
+                    {
+                        <label class="star-option">
+                            <input type="radio" name="rating" value="@s" id="rate-star-@s" @(s == 5 ? "checked" : "") />
+                            <span>★ @s</span>
+                        </label>
+                    }
+                </div>
+            </div>
+            <div class="field">
+                <label for="feedback-comment">Góp ý dịch vụ đặt lịch / tiếp đón <small>Tùy chọn · Không ghi thông tin chẩn đoán bệnh</small></label>
+                <textarea name="comment" id="feedback-comment" rows="3" maxlength="300" placeholder="Ví dụ: Quy trình tiếp đón qua mã QR nhanh gọn, nhân viên lễ tân hướng dẫn rõ ràng..."></textarea>
+            </div>
+            <div class="form-actions-end">
+                <button type="button" class="btn btn-ghost" data-close-overlay>Đóng</button>
+                <button type="submit" class="btn btn-primary" data-loading-text="Đang gửi đánh giá...">Gửi đánh giá</button>
+            </div>
+        </form>
+    </div>
+</div>

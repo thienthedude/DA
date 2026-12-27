@@ -1,0 +1,153 @@
+@model AppointmentTicketViewModel
+@{
+    ViewData["Title"] = $"Phiếu hẹn {Model.Visit.BookingCode}";
+    ViewData["HideWorkspaceShell"] = true;
+    var inv = CultureInfo.InvariantCulture;
+    var v = Model.Visit;
+    var (badgeClass, statusLabel) = v.Status switch
+    {
+        VisitStatus.Pending => ("status-pending", "Chờ xác nhận"),
+        VisitStatus.Confirmed => ("status-confirmed", "Đã xác nhận"),
+        VisitStatus.InProgress => ("status-inprogress", "Đang khám"),
+        VisitStatus.Completed => ("status-completed", "Hoàn tất khám"),
+        VisitStatus.NoShow => ("status-noshow", "Vắng mặt"),
+        _ => ("status-cancelled", "Đã hủy")
+    };
+    var relative = BookingPolicy.FormatRelativeWindow(v.Start, v.End, Model.NowVietnam);
+    var step2Done = v.Status is VisitStatus.Confirmed or VisitStatus.InProgress or VisitStatus.Completed || v.CheckedInAtVietnam.HasValue;
+    var step3Done = v.Status == VisitStatus.Completed || (v.CheckedInAtVietnam.HasValue && v.Status != VisitStatus.InProgress);
+    var step3Active = v.Status == VisitStatus.InProgress || (!step3Done && step2Done);
+    var step4Done = v.Status == VisitStatus.Completed;
+    var step4Active = !step4Done && step3Done;
+}
+
+<div class="ticket-page-wrap animate-fade-up">
+    <div class="ticket-toolbar no-print">
+        <a href="@Model.BackUrl" class="btn btn-ghost">← Quay lại</a>
+        <div class="row-actions">
+            @if (v.Status == VisitStatus.Completed)
+            {
+                <a asp-action="Summary" asp-route-id="@v.Id" class="btn btn-success">Xem phiếu kết quả khám →</a>
+            }
+            <a asp-action="DownloadIcs" asp-route-id="@v.Id" class="btn btn-outline">📅 Lưu vào lịch điện thoại</a>
+            <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ In phiếu hẹn</button>
+        </div>
+    </div>
+
+    <article class="ticket-sheet">
+        <header class="ticket-head">
+            <div class="ticket-brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <div>
+                    <strong>CareFlow Clinic</strong>
+                    <small>Phiếu xác nhận lịch hẹn khám ngoại trú</small>
+                </div>
+            </div>
+            <div class="ticket-code-box">
+                <span class="ticket-code-label">Mã lịch hẹn</span>
+                <div class="ticket-code-row" style="display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;">
+                    <strong class="ticket-code-val">@v.BookingCode</strong>
+                    <button type="button" class="copy-code-btn no-print" data-copy-text="@v.BookingCode" title="Sao chép mã hẹn">Sao chép</button>
+                </div>
+            </div>
+        </header>
+
+        <div class="ticket-body">
+            <div class="ticket-info-grid">
+                <div class="ticket-status-strip">
+                    <span class="status-badge @badgeClass">@statusLabel</span>
+                    @if (v.Status == VisitStatus.Completed)
+                    {
+                        <span class="pill pill-teal">✓ Hoàn tất@(v.CompletedAtVietnam.HasValue ? $" lúc {v.CompletedAtVietnam.Value.ToString("HH:mm dd/MM", inv)}" : "")@(v.QueueNumber.HasValue ? $" · STT #{v.QueueNumber.Value:00}" : "")</span>
+                    }
+                    else if (v.Status == VisitStatus.InProgress)
+                    {
+                        <span class="pill pill-sky">Đang khám tại phòng @v.ClinicRoom@(v.QueueNumber.HasValue ? $" · STT #{v.QueueNumber.Value:00}" : "")</span>
+                    }
+                    else if (v.CheckedInAtVietnam.HasValue)
+                    {
+                        <span class="pill pill-teal">✓ Đã tiếp đón @(v.QueueNumber.HasValue ? $"· STT #{v.QueueNumber.Value:00} " : "")lúc @v.CheckedInAtVietnam.Value.ToString("HH:mm dd/MM", inv)</span>
+                    }
+                    else if (v.Status is VisitStatus.Pending or VisitStatus.Confirmed)
+                    {
+                        <span class="countdown-pill" data-countdown-start="@v.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv)" data-countdown-end="@v.End.ToString("yyyy-MM-ddTHH:mm:ss", inv)">@relative</span>
+                    }
+                    @if (v.Rating.HasValue)
+                    {
+                        <span class="pill pill-sky">★ Đánh giá @v.Rating/5</span>
+                    }
+                </div>
+
+                @if (v.Status != VisitStatus.Cancelled && v.Status != VisitStatus.NoShow)
+                {
+                    <ol class="visit-stepper" aria-label="Tiến trình lịch hẹn">
+                        <li class="visit-step is-done">
+                            <span class="visit-step-dot" aria-hidden="true">✓</span>
+                            <span>Đã đặt</span>
+                        </li>
+                        <li class="visit-step-line @(step2Done ? "is-done" : "")" aria-hidden="true"></li>
+                        <li class="visit-step @(step2Done ? "is-done" : "is-active")">
+                            <span class="visit-step-dot" aria-hidden="true">@(step2Done ? "✓" : "2")</span>
+                            <span>Xác nhận</span>
+                        </li>
+                        <li class="visit-step-line @(step3Done || v.Status == VisitStatus.InProgress ? "is-done" : "")" aria-hidden="true"></li>
+                        <li class="visit-step @(step3Done ? "is-done" : (step3Active ? "is-active" : ""))">
+                            <span class="visit-step-dot" aria-hidden="true">@(step3Done ? "✓" : (v.Status == VisitStatus.InProgress ? "●" : "3"))</span>
+                            <span>@(v.Status == VisitStatus.InProgress ? "Đang khám" : "Tiếp đón")</span>
+                        </li>
+                        <li class="visit-step-line @(step4Done ? "is-done" : "")" aria-hidden="true"></li>
+                        <li class="visit-step @(step4Done ? "is-done" : (step4Active ? "is-active" : ""))">
+                            <span class="visit-step-dot" aria-hidden="true">@(step4Done ? "✓" : "4")</span>
+                            <span>Hoàn tất</span>
+                        </li>
+                    </ol>
+                }
+
+                <div class="ticket-time-hero">
+                    <div>
+                        <span class="ticket-field-label">Ngày khám</span>
+                        <strong>@v.Start.ToString("dd/MM/yyyy", inv)</strong>
+                    </div>
+                    <div>
+                        <span class="ticket-field-label">Khung giờ khám</span>
+                        <strong>@v.Start.ToString("HH:mm", inv) – @v.End.ToString("HH:mm", inv)</strong>
+                    </div>
+                    <div>
+                        <span class="ticket-field-label">Phòng khám</span>
+                        <strong>@v.ClinicRoom</strong>
+                    </div>
+                </div>
+
+                <dl class="ticket-dl">
+                    <div><dt>Chuyên khoa</dt><dd>@v.SpecialtyName</dd></div>
+                    <div><dt>Bác sĩ phụ trách</dt><dd>@v.DoctorName <small>(@v.DoctorTitle)</small></dd></div>
+                    <div><dt>Bệnh nhân</dt><dd>@v.PatientName</dd></div>
+                    <div><dt>Số điện thoại</dt><dd>@(string.IsNullOrWhiteSpace(v.PatientPhone) ? "Chưa cập nhật" : v.PatientPhone)</dd></div>
+                    <div><dt>Ghi chú hành chính</dt><dd>@(string.IsNullOrWhiteSpace(v.Reason) ? "Khám ngoại trú theo hẹn" : v.Reason)</dd></div>
+                </dl>
+
+                @if (v.Status == VisitStatus.Cancelled && !string.IsNullOrWhiteSpace(v.CancelReason))
+                {
+                    <div class="alert alert-danger" style="margin:12px 0 0;"><strong>Lý do hủy:</strong>&nbsp;@v.CancelReason</div>
+                }
+            </div>
+
+            <aside class="ticket-qr-col">
+                <div class="qr-frame">
+                    @Html.Raw(Model.QrSvg)
+                </div>
+                <p class="qr-caption">Quét mã QR tại quầy lễ tân để tiếp đón nhanh</p>
+                <div class="ticket-timestamps">
+                    <span>Đặt lúc: @v.CreatedAtVietnam.ToString("dd/MM/yyyy HH:mm", inv)</span>
+                    <span>Cập nhật: @v.UpdatedAtVietnam.ToString("dd/MM/yyyy HH:mm", inv)</span>
+                </div>
+            </aside>
+        </div>
+
+        <footer class="ticket-foot">
+            Vui lòng có mặt trước giờ hẹn 10–15 phút. Phiếu xác nhận lịch khám ngoại trú CareFlow (chỉ dùng cho thủ tục đặt lịch &amp; tiếp đón, không thay thế tư vấn chẩn đoán của bác sĩ).
+        </footer>
+    </article>
+</div>

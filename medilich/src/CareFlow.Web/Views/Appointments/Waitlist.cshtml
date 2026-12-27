@@ -1,0 +1,120 @@
+@model PatientWaitlistViewModel
+@{
+    ViewData["Title"] = "Hàng chờ nhận lịch trống";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Tự động báo khi có chỗ trống</span>
+        <h1>Hàng chờ nhận lịch trống</h1>
+        <p class="subtitle">Khi ngày hoặc bác sĩ bạn cần đã kín chỗ, hệ thống sẽ theo dõi và gửi thông báo trực tiếp ngay khi có lịch trống mới.</p>
+    </div>
+    <button type="button" class="btn btn-primary" data-open-overlay="join-waitlist-modal">+ Đăng ký hàng chờ</button>
+</div>
+
+@if (Model.Entries.Count == 0)
+{
+    <section class="empty-hero animate-fade-up">
+        <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div>
+        <h3>Bạn chưa đăng ký hàng chờ nào</h3>
+        <p>Tạo yêu cầu chờ cho chuyên khoa hoặc bác sĩ mong muốn để nhận chuông thông báo ngay khi có người hủy lịch.</p>
+        <div class="empty-actions"><button type="button" class="btn btn-primary" data-open-overlay="join-waitlist-modal">+ Đăng ký hàng chờ ngay</button></div>
+    </section>
+}
+else
+{
+    <div class="surface-card table-card animate-fade-up">
+        <div class="table-card-head">
+            <h2>Danh sách yêu cầu chờ của tôi</h2>
+            <span class="toolbar-count">@Model.Entries.Count yêu cầu</span>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Ngày mong muốn</th><th>Chuyên khoa / Bác sĩ</th><th>Buổi</th><th>Trạng thái</th><th>Đăng ký lúc</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                    @foreach (var w in Model.Entries)
+                    {
+                        var stClass = w.Status == "Notified" ? "status-confirmed" : w.Status == "Waiting" ? "status-pending" : "status-cancelled";
+                        var stLabel = w.Status == "Notified" ? "Đã báo có chỗ" : w.Status == "Waiting" ? "Đang chờ chỗ" : "Đã hủy";
+                        var sessLabel = w.PreferredSession == DaySession.Morning ? "Buổi sáng" : w.PreferredSession == DaySession.Afternoon ? "Buổi chiều" : "Cả ngày";
+                        <tr>
+                            <td><strong>@w.TargetDay.ToString("dd/MM/yyyy", inv)</strong></td>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="cell-primary">@w.SpecialtyName</span>
+                                    <span class="cell-sub">@(w.DoctorName ?? "Bất kỳ bác sĩ nào trong khoa")</span>
+                                </div>
+                            </td>
+                            <td><span class="pill pill-neutral">@sessLabel</span></td>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="status-badge @stClass" style="width:fit-content;">@stLabel</span>
+                                    @if (w.NotifiedAtVietnam.HasValue)
+                                    {
+                                        <span class="cell-sub">Báo lúc @w.NotifiedAtVietnam.Value.ToString("HH:mm dd/MM", inv)</span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="ts-cell">@w.CreatedAtVietnam.ToString("dd/MM/yyyy HH:mm", inv)</td>
+                            <td>
+                                <div class="row-actions">
+                                    @if (w.Status == "Notified")
+                                    {
+                                        <a href="@Url.Action("Index", "Home", new { specialtyId = w.SpecialtyId, doctorId = w.DoctorId, day = w.TargetDay.ToString("yyyy-MM-dd", inv), session = w.PreferredSession })" class="btn btn-primary btn-sm">Đặt ngay</a>
+                                    }
+                                    @if (w.Status == "Waiting")
+                                    {
+                                        <form asp-action="CancelWaitlist" method="post" class="inline-form">
+                                            <input type="hidden" name="waitlistId" value="@w.Id" />
+                                            <button type="submit" class="btn btn-danger btn-sm">Hủy chờ</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="overlay-backdrop modal-center" id="join-waitlist-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Đăng ký hàng chờ nhận lịch trống</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="JoinWaitlist" method="post" class="grid-form">
+            <div class="field field-full">
+                <label>Chuyên khoa *</label>
+                <select name="specialtyId" id="specialtyId" required>
+                    @foreach (var s in Model.Specialties) { <option value="@s.Id">@s.Name</option> }
+                </select>
+            </div>
+            <div class="field field-full">
+                <label>Bác sĩ <small>(tùy chọn)</small></label>
+                <select name="doctorId" id="doctorId">
+                    <option value="">Bất kỳ bác sĩ nào trong khoa</option>
+                    @foreach (var s in Model.Specialties)
+                    {
+                        <optgroup label="@s.Name" data-specialty="@s.Id">
+                            @foreach (var d in Model.Doctors.Where(d => d.SpecialtyId == s.Id))
+                            {
+                                <option value="@d.Id">@d.Name (@d.ClinicRoom)</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>Ngày khám mong muốn *</label><input type="date" name="targetDay" value="@Model.Today.AddDays(1).ToString("yyyy-MM-dd", inv)" min="@Model.Today.ToString("yyyy-MM-dd", inv)" required /></div>
+            <div class="field">
+                <label>Buổi ưu tiên</label>
+                <select name="preferredSession">
+                    <option value="All">Cả ngày</option>
+                    <option value="Morning">Buổi sáng</option>
+                    <option value="Afternoon">Buổi chiều</option>
+                </select>
+            </div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Đăng ký chờ chỗ</button></div>
+        </form>
+    </div>
+</div>
