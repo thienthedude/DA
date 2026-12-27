@@ -1,0 +1,106 @@
+@model QueueBoardViewModel
+@{
+    ViewData["Title"] = "Bảng gọi số phòng chờ";
+    ViewData["HideWorkspaceShell"] = true;
+    ViewData["RealtimePage"] = "queueboard";
+    var inv = CultureInfo.InvariantCulture;
+    var dayIso = Model.Day.ToString("yyyy-MM-dd", inv);
+}
+
+<section class="queue-tv-header neural-banner glow-rim animate-fade-up" data-queue-board-day="@dayIso">
+    <canvas class="neural-canvas" data-neural-canvas aria-hidden="true"></canvas>
+    <div>
+        <span class="page-eyebrow">Màn hình phòng chờ trực tiếp</span>
+        <h1>Bảng gọi số khám bệnh — Phòng khám CareFlow</h1>
+        <p class="subtitle">Tên bệnh nhân được ẩn một phần để bảo vệ quyền riêng tư. Bảng tự động đồng bộ tức thì khi lễ tân tiếp đón tại quầy và khi bác sĩ gọi số vào phòng khám.</p>
+    </div>
+    <div class="queue-tv-controls">
+        <button type="button" id="queue-chime-toggle" class="btn btn-sm chime-toggle-btn" aria-pressed="false"><span data-chime-label>Bật chuông gọi số</span></button>
+        <form method="get" asp-controller="Queue" asp-action="Board" class="inline-date-form">
+            <input type="date" name="day" value="@dayIso" onchange="this.form.submit()" aria-label="Chọn ngày xem hàng đợi" />
+        </form>
+        <div class="queue-tv-clock">
+            <strong data-live-clock-hms>@Model.NowVietnam.ToString("HH:mm:ss", inv)</strong>
+            <span>@Model.Day.ToString("dd/MM/yyyy", inv)</span>
+        </div>
+    </div>
+</section>
+
+<div id="queue-board-container" class="queue-board-grid queue-board-tv animate-fade-up">
+    @if (Model.Rooms.Count == 0)
+    {
+        <div class="empty-hero" style="grid-column:1 / -1;">
+            <h3>Chưa có phòng khám nào hoạt động trong ngày @Model.Day.ToString("dd/MM/yyyy", inv)</h3>
+            <p>Khi lễ tân tiếp đón bệnh nhân tại quầy hoặc bác sĩ gọi số vào phòng, số thứ tự từng phòng sẽ tự động hiển thị tại đây.</p>
+        </div>
+    }
+    else
+    {
+        @foreach (var room in Model.Rooms)
+        {
+            <article class="queue-room-card @(room.CurrentServing is not null ? "is-active-room glow-rim" : "")">
+                <header class="queue-room-head">
+                    <div>
+                        <strong class="queue-room-title">Phòng @room.ClinicRoom</strong>
+                        <span class="queue-room-sub">@room.SpecialtyName · @room.DoctorName</span>
+                    </div>
+                    @if (room.CurrentServing is not null)
+                    {
+                        <span class="pill @(room.IsServingActive ? "pill-teal" : "pill-sky")">
+                            @(room.IsServingActive ? "Đang khám" : "Chờ vào phòng")
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="pill pill-neutral">Đang chờ</span>
+                    }
+                </header>
+
+                @if (room.CurrentServing is not null)
+                {
+                    <div class="queue-now-box">
+                        <span class="queue-now-label">@(room.IsServingActive ? "ĐANG KHÁM TẠI PHÒNG" : "CHUẨN BỊ MỜI VÀO PHÒNG")</span>
+                        <div class="queue-now-row">
+                            <strong class="queue-now-num">#@room.CurrentServing.QueueNumber.ToString("00", inv)</strong>
+                            <div>
+                                <div class="queue-now-name">@room.CurrentServing.MaskedPatientName</div>
+                                <div class="queue-now-meta">
+                                    Hẹn @room.CurrentServing.SlotStart.ToString("HH:mm", inv)
+                                    @if (room.CurrentServing.StartedAtVietnam.HasValue)
+                                    {
+                                        <text> · Vào phòng @room.CurrentServing.StartedAtVietnam.Value.ToString("HH:mm", inv)</text>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (room.WaitingList.Count > 0)
+                    {
+                        <div class="queue-next-label">TIẾP THEO (@room.WaitingList.Count)</div>
+                        <ul class="queue-wait-list">
+                            @foreach (var w in room.WaitingList.Take(6))
+                            {
+                                <li>
+                                    <span class="queue-wait-num">#@w.QueueNumber.ToString("00", inv)</span>
+                                    <span class="queue-wait-name">@w.MaskedPatientName</span>
+                                    <span class="queue-wait-est">Chờ ~@w.EstimatedWaitMinutes phút</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <div class="queue-idle-note">Không còn bệnh nhân đang chờ tiếp theo.</div>
+                    }
+                }
+                else
+                {
+                    <div class="queue-idle-note" style="padding:26px 12px;text-align:center;">
+                        Chưa có lượt tiếp đón trong ngày.
+                    </div>
+                }
+            </article>
+        }
+    }
+</div>

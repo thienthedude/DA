@@ -1,0 +1,349 @@
+@model DoctorScheduleOverviewDto
+@{
+    ViewData["Title"] = "Lịch khám bác sĩ";
+    ViewData["RealtimePage"] = "doctor";
+    var inv = CultureInfo.InvariantCulture;
+    var statusFilter = ViewData["StatusFilter"]?.ToString() ?? "all";
+    var currentUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    var today = DateOnly.FromDateTime(Model.NowVietnam);
+    string[] dowVi = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+    var groupedDays = Model.Visits.GroupBy(v => DateOnly.FromDateTime(v.Start)).OrderBy(g => g.Key).ToList();
+    var activeInProgress = Model.Visits.FirstOrDefault(v => v.Status == VisitStatus.InProgress);
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">@Model.Doctor.SpecialtyName · Phòng @Model.Doctor.ClinicRoom</span>
+        <h1>Lịch khám theo ngày — @Model.Doctor.Name</h1>
+        <p class="subtitle">@Model.Doctor.Title · Quản lý lịch khám theo từng ngày, gọi bệnh nhân vào phòng và ghi phiếu kết quả khám.</p>
+    </div>
+    <a asp-action="Shifts" class="btn btn-primary">Ca làm &amp; Nghỉ phép →</a>
+</div>
+
+@if (activeInProgress is not null)
+{
+    var activeBaseDay = DateOnly.FromDateTime(activeInProgress.Start).ToString("yyyy-MM-dd", inv);
+    var activeLabel = $"{activeInProgress.BookingCode} · BN {activeInProgress.PatientName} ({activeInProgress.Start.ToString("HH:mm dd/MM", inv)})";
+    <section class="doctor-now-banner animate-fade-up" role="region" aria-label="Bệnh nhân đang khám tại phòng">
+        <div class="doctor-now-main">
+            <div class="doctor-now-head">
+                <span class="pill pill-teal"><span class="pulse-dot"></span>Đang khám tại phòng @activeInProgress.ClinicRoom</span>
+                <code class="appt-code">@activeInProgress.BookingCode</code>
+                @if (activeInProgress.StartedAtVietnam.HasValue)
+                {
+                    <span class="pill pill-sky">Vào phòng lúc @activeInProgress.StartedAtVietnam.Value.ToString("HH:mm", inv)</span>
+                }
+                else
+                {
+                    <span class="pill pill-sky">Khung hẹn @activeInProgress.Start.ToString("HH:mm", inv) – @activeInProgress.End.ToString("HH:mm", inv)</span>
+                }
+            </div>
+            <div class="doctor-now-patient">
+                @if (activeInProgress.QueueNumber.HasValue)
+                {
+                    <strong class="doctor-now-queue">#@activeInProgress.QueueNumber.Value.ToString("00", inv)</strong>
+                }
+                <div>
+                    <h2>@activeInProgress.PatientName</h2>
+                    <p class="doctor-now-sub">
+                        Khung hẹn @activeInProgress.Start.ToString("HH:mm", inv) – @activeInProgress.End.ToString("HH:mm", inv)
+                        @if (!string.IsNullOrWhiteSpace(activeInProgress.Reason))
+                        {
+                            <text> · Lý do: @activeInProgress.Reason</text>
+                        }
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="doctor-now-actions">
+            <button type="button" class="btn btn-success"
+                    data-open-complete-modal
+                    data-visit-id="@activeInProgress.Id"
+                    data-visit-label="@activeLabel"
+                    data-visit-diagnosis="@(activeInProgress.Diagnosis ?? "")"
+                    data-visit-advice="@(activeInProgress.DoctorAdvice ?? "")"
+                    data-visit-followup="@(activeInProgress.FollowUpDate.HasValue ? activeInProgress.FollowUpDate.Value.ToString("yyyy-MM-dd", inv) : "")"
+                    data-form-action="/Doctor/CompleteVisit"
+                    data-modal-title="Hoàn tất khám &amp; Ghi kết quả"
+                    data-base-day="@activeBaseDay">
+                ✓ Hoàn tất &amp; Ghi kết quả
+            </button>
+        </div>
+    </section>
+}
+
+<div class="kpi-grid">
+    <div class="kpi-card" style="--stagger:0"><div class="kpi-top"><span class="kpi-label">Hẹn hôm nay</span><span class="kpi-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span></div><div class="kpi-value" data-count-to="@Model.TodayVisitsCount">@Model.TodayVisitsCount</div><div class="kpi-foot">Chờ: @Model.PendingCount · Đã xác nhận: @Model.ConfirmedCount</div></div>
+    <div class="kpi-card" style="--stagger:1"><div class="kpi-top"><span class="kpi-label">Đang khám</span><span class="kpi-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span></div><div class="kpi-value" data-count-to="@Model.InProgressCount">@Model.InProgressCount</div><div class="kpi-foot">Phòng @Model.Doctor.ClinicRoom · @Model.UpcomingShiftsCount ca 7 ngày tới</div></div>
+    <div class="kpi-card" style="--stagger:2"><div class="kpi-top"><span class="kpi-label">Đã hoàn tất</span><span class="kpi-icon emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span></div><div class="kpi-value" data-count-to="@Model.CompletedCount">@Model.CompletedCount</div><div class="kpi-foot">Đã ghi nhận phiếu kết quả</div></div>
+    <div class="kpi-card" style="--stagger:3"><div class="kpi-top"><span class="kpi-label">Vắng mặt</span><span class="kpi-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span></div><div class="kpi-value" data-count-to="@Model.NoShowCount">@Model.NoShowCount</div><div class="kpi-foot">Trong khoảng ngày đang lọc</div></div>
+</div>
+
+<div class="preset-pills animate-fade-up">
+    <a class="preset-pill @(Model.FromDay == today && Model.ToDay == today && statusFilter == "all" ? "active" : "")" asp-action="Schedule" asp-route-from="@today.ToString("yyyy-MM-dd", inv)" asp-route-to="@today.ToString("yyyy-MM-dd", inv)" asp-route-status="all">Hôm nay</a>
+    <a class="preset-pill @(Model.FromDay == today && Model.ToDay == today.AddDays(6) && statusFilter == "all" ? "active" : "")" asp-action="Schedule" asp-route-from="@today.ToString("yyyy-MM-dd", inv)" asp-route-to="@today.AddDays(6).ToString("yyyy-MM-dd", inv)" asp-route-status="all">7 ngày tới</a>
+    <a class="preset-pill @(statusFilter == "Pending" ? "active" : "")" asp-action="Schedule" asp-route-from="@Model.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@Model.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-status="Pending">Chờ xác nhận (@Model.PendingCount)</a>
+    <a class="preset-pill @(statusFilter == "Confirmed" ? "active" : "")" asp-action="Schedule" asp-route-from="@Model.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@Model.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-status="Confirmed">Đã xác nhận (@Model.ConfirmedCount)</a>
+    <a class="preset-pill @(statusFilter == "InProgress" ? "active" : "")" asp-action="Schedule" asp-route-from="@Model.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@Model.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-status="InProgress">Đang khám (@Model.InProgressCount)</a>
+    <a class="preset-pill @(statusFilter == "Completed" ? "active" : "")" asp-action="Schedule" asp-route-from="@Model.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@Model.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-status="Completed">Đã hoàn tất (@Model.CompletedCount)</a>
+    <a class="preset-pill @(statusFilter == "NoShow" ? "active" : "")" asp-action="Schedule" asp-route-from="@Model.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@Model.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-status="NoShow">Vắng mặt (@Model.NoShowCount)</a>
+    <a class="preset-pill @(statusFilter == "Cancelled" ? "active" : "")" asp-action="Schedule" asp-route-from="@Model.FromDay.ToString("yyyy-MM-dd", inv)" asp-route-to="@Model.ToDay.ToString("yyyy-MM-dd", inv)" asp-route-status="Cancelled">Đã hủy</a>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Schedule" class="toolbar-filters">
+        <div class="field"><label>Từ ngày</label><input type="date" name="from" value="@Model.FromDay.ToString("yyyy-MM-dd", inv)" /></div>
+        <div class="field"><label>Đến ngày</label><input type="date" name="to" value="@Model.ToDay.ToString("yyyy-MM-dd", inv)" /></div>
+        <div class="field">
+            <label>Trạng thái</label>
+            <select name="status">
+                <option value="all" selected="@(statusFilter == "all")">Tất cả</option>
+                <option value="Pending" selected="@(statusFilter == "Pending")">Chờ xác nhận</option>
+                <option value="Confirmed" selected="@(statusFilter == "Confirmed")">Đã xác nhận</option>
+                <option value="InProgress" selected="@(statusFilter == "InProgress")">Đang khám</option>
+                <option value="Completed" selected="@(statusFilter == "Completed")">Hoàn tất khám</option>
+                <option value="NoShow" selected="@(statusFilter == "NoShow")">Vắng mặt</option>
+                <option value="Cancelled" selected="@(statusFilter == "Cancelled")">Đã hủy</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Lọc lịch khám</button>
+    </form>
+    <span class="toolbar-count">@Model.Visits.Count lịch hẹn</span>
+</div>
+
+@if (groupedDays.Count == 0)
+{
+    <section class="empty-hero animate-fade-up"><h3>Không có lịch hẹn nào trong khoảng thời gian đã chọn</h3><p>Mở rộng khoảng ngày hoặc thêm ca làm việc cá nhân.</p></section>
+}
+else
+{
+    @foreach (var dayGroup in groupedDays)
+    {
+        var day = dayGroup.Key;
+        bool isToday = day == today;
+        var confirmableCount = dayGroup.Count(v => BookingPolicy.CanConfirm(UserRole.Doctor, v.Status, v.Start, Model.NowVietnam).Allowed);
+        var hasActiveInProgress = dayGroup.Any(v => v.Status == VisitStatus.InProgress)
+            || (!string.Equals(statusFilter, "all", StringComparison.OrdinalIgnoreCase) && Model.InProgressCount > 0);
+
+        <section class="timeline-day-group animate-fade-up">
+            <div class="timeline-day-head @(isToday ? "is-today" : "")">
+                <div class="timeline-day-title">
+                    @if (isToday) { <span class="pill pill-teal">Hôm nay</span> }
+                    <span>@dowVi[(int)day.DayOfWeek], @day.ToString("dd/MM/yyyy", inv)</span>
+                    <span class="pill pill-neutral">@dayGroup.Count() lịch</span>
+                </div>
+                @if (confirmableCount > 0)
+                {
+                    <form asp-action="BatchConfirmDay" method="post" class="inline-form">
+                        <input type="hidden" name="day" value="@day.ToString("yyyy-MM-dd", inv)" />
+                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                        <button type="submit" class="btn btn-success btn-sm">✓ Xác nhận nhanh tất cả (@confirmableCount chờ)</button>
+                    </form>
+                }
+            </div>
+
+            <div class="appointment-grid">
+                @foreach (var v in dayGroup)
+                {
+                    var (badgeClass, statusLabel) = v.Status switch
+                    {
+                        VisitStatus.Pending => ("status-pending", "Chờ xác nhận"),
+                        VisitStatus.Confirmed => ("status-confirmed", "Đã xác nhận"),
+                        VisitStatus.InProgress => ("status-inprogress", "Đang khám"),
+                        VisitStatus.Completed => ("status-completed", "Hoàn tất khám"),
+                        VisitStatus.NoShow => ("status-noshow", "Vắng mặt"),
+                        _ => ("status-cancelled", "Đã hủy")
+                    };
+                    var canConfirm = BookingPolicy.CanConfirm(UserRole.Doctor, v.Status, v.Start, Model.NowVietnam).Allowed;
+                    var canCheckIn = v.Status is VisitStatus.Pending or VisitStatus.Confirmed && !v.CheckedInAtVietnam.HasValue;
+                    var canCallIntoRoom = BookingPolicy.CanCallIntoRoom(UserRole.Doctor, v.Status, v.CheckedInAtVietnam.HasValue, hasActiveInProgress).Allowed;
+                    var canComplete = BookingPolicy.CanCompleteVisit(UserRole.Doctor, v.Status, v.CheckedInAtVietnam.HasValue).Allowed;
+                    var canMarkNoShow = BookingPolicy.CanMarkNoShow(UserRole.Doctor, v.Status).Allowed;
+                    var canCancel = BookingPolicy.CanCancel(UserRole.Doctor, v.Status, v.Start, Model.NowVietnam).Allowed;
+                    var relativeLabel = BookingPolicy.FormatRelativeWindow(v.Start, v.End, Model.NowVietnam);
+                    var visitBaseDay = DateOnly.FromDateTime(v.Start).ToString("yyyy-MM-dd", inv);
+                    var visitModalLabel = $"{v.BookingCode} · BN {v.PatientName} ({v.Start.ToString("HH:mm dd/MM", inv)})";
+
+                    <article class="appt-card">
+                        <div class="appt-date-col">
+                            <span class="day">@(v.Start.Hour < 12 ? "Buổi sáng" : "Buổi chiều")</span>
+                            <span class="time">@v.Start.ToString("HH:mm", inv)</span>
+                            <span class="end">đến @v.End.ToString("HH:mm", inv)</span>
+                        </div>
+                        <div>
+                            <div class="appt-meta-row">
+                                <code class="appt-code">@v.BookingCode</code>
+                                <button type="button" class="copy-code-btn" data-copy-text="@v.BookingCode" title="Sao chép mã lịch hẹn">Chép</button>
+                                <span class="status-badge @badgeClass">@statusLabel</span>
+                                @if (v.Status == VisitStatus.InProgress)
+                                {
+                                    <span class="pill pill-sky">@(v.QueueNumber.HasValue ? $"STT #{v.QueueNumber.Value:00} · " : "")Đang khám@(v.StartedAtVietnam.HasValue ? $" từ {v.StartedAtVietnam.Value.ToString("HH:mm", inv)}" : "")</span>
+                                }
+                                else if (v.Status == VisitStatus.Completed)
+                                {
+                                    <span class="pill pill-teal">✓ Hoàn tất@(v.CompletedAtVietnam.HasValue ? $" lúc {v.CompletedAtVietnam.Value.ToString("HH:mm", inv)}" : "")@(v.QueueNumber.HasValue ? $" · STT #{v.QueueNumber.Value:00}" : "")</span>
+                                }
+                                else if (v.CheckedInAtVietnam.HasValue)
+                                {
+                                    <span class="pill pill-teal">✓ Đã tiếp đón @(v.QueueNumber.HasValue ? $"· STT #{v.QueueNumber.Value:00} " : "")(@v.CheckedInAtVietnam.Value.ToString("HH:mm", inv))</span>
+                                }
+                                else if (v.Status is VisitStatus.Pending or VisitStatus.Confirmed)
+                                {
+                                    <span class="countdown-pill" data-countdown-start="@v.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv)" data-countdown-end="@v.End.ToString("yyyy-MM-ddTHH:mm:ss", inv)">@relativeLabel</span>
+                                }
+                                <span class="pill pill-neutral">Phòng @v.ClinicRoom</span>
+                            </div>
+                            <h3 class="appt-title">Bệnh nhân: @v.PatientName</h3>
+                            <p class="appt-sub">SĐT: @(string.IsNullOrWhiteSpace(v.PatientPhone) ? "Chưa cập nhật" : v.PatientPhone) · Giới: @v.PatientGender @(v.PatientDateOfBirth.HasValue ? $"· Sinh: {v.PatientDateOfBirth.Value.ToString("dd/MM/yyyy", inv)}" : "")</p>
+                            @if (!string.IsNullOrWhiteSpace(v.Reason)) { <p class="appt-note"><strong>Lý do hẹn:</strong> @v.Reason</p> }
+                            @if (v.Status == VisitStatus.Completed && !string.IsNullOrWhiteSpace(v.Diagnosis))
+                            {
+                                var diagPreview = v.Diagnosis.Length > 140 ? v.Diagnosis[..140] + "…" : v.Diagnosis;
+                                <p class="appt-note">
+                                    <strong>Chẩn đoán:</strong> @diagPreview
+                                    @if (v.FollowUpDate.HasValue)
+                                    {
+                                        <text> · <strong>Tái khám đề xuất:</strong> @v.FollowUpDate.Value.ToString("dd/MM/yyyy", inv)</text>
+                                    }
+                                </p>
+                            }
+                            @if (v.Status == VisitStatus.Cancelled && !string.IsNullOrWhiteSpace(v.CancelReason)) { <p class="appt-note" style="color:var(--rose);"><strong>Lý do hủy:</strong> @v.CancelReason</p> }
+                            @if (v.Status != VisitStatus.Cancelled && v.Status != VisitStatus.NoShow)
+                            {
+                                var baseDay = DateOnly.FromDateTime(v.Start);
+                                var prefHm = v.Start.ToString("HH:mm", inv);
+                                <div class="followup-row">
+                                    <span class="followup-label">Gợi ý hẹn tái khám:</span>
+                                    <a class="followup-chip" asp-controller="Home" asp-action="Index" asp-route-specialtyId="@v.SpecialtyId" asp-route-doctorId="@v.DoctorId" asp-route-day="@baseDay.AddDays(7).ToString("yyyy-MM-dd", inv)" asp-route-preferredTime="@prefHm">+7 ngày</a>
+                                    <a class="followup-chip" asp-controller="Home" asp-action="Index" asp-route-specialtyId="@v.SpecialtyId" asp-route-doctorId="@v.DoctorId" asp-route-day="@baseDay.AddDays(14).ToString("yyyy-MM-dd", inv)" asp-route-preferredTime="@prefHm">+14 ngày</a>
+                                    <a class="followup-chip" asp-controller="Home" asp-action="Index" asp-route-specialtyId="@v.SpecialtyId" asp-route-doctorId="@v.DoctorId" asp-route-day="@baseDay.AddDays(30).ToString("yyyy-MM-dd", inv)" asp-route-preferredTime="@prefHm">+30 ngày</a>
+                                </div>
+                            }
+                        </div>
+                        <div class="appt-actions">
+                            @if (canConfirm)
+                            {
+                                <form asp-action="ConfirmVisit" method="post">
+                                    <input type="hidden" name="visitId" value="@v.Id" />
+                                    <input type="hidden" name="concurrencyStamp" value="@v.ConcurrencyStamp" />
+                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                    <button type="submit" class="btn btn-success btn-sm">✓ Xác nhận</button>
+                                </form>
+                            }
+                            @if (canCheckIn)
+                            {
+                                <form asp-action="CheckInVisit" method="post">
+                                    <input type="hidden" name="visitId" value="@v.Id" />
+                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                    <button type="submit" class="btn btn-secondary btn-sm">Tiếp đón</button>
+                                </form>
+                            }
+                            @if (canCallIntoRoom)
+                            {
+                                <form asp-action="CallIntoRoom" method="post">
+                                    <input type="hidden" name="visitId" value="@v.Id" />
+                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                    <button type="submit" class="btn btn-primary btn-sm">Gọi vào khám</button>
+                                </form>
+                            }
+                            @if (canComplete)
+                            {
+                                <button type="button" class="btn btn-success btn-sm"
+                                        data-open-complete-modal
+                                        data-visit-id="@v.Id"
+                                        data-visit-label="@visitModalLabel"
+                                        data-visit-diagnosis="@(v.Diagnosis ?? "")"
+                                        data-visit-advice="@(v.DoctorAdvice ?? "")"
+                                        data-visit-followup="@(v.FollowUpDate.HasValue ? v.FollowUpDate.Value.ToString("yyyy-MM-dd", inv) : "")"
+                                        data-form-action="/Doctor/CompleteVisit"
+                                        data-modal-title="Hoàn tất khám &amp; Ghi kết quả"
+                                        data-base-day="@visitBaseDay">Hoàn tất khám</button>
+                            }
+                            @if (v.Status == VisitStatus.Completed)
+                            {
+                                <a asp-controller="Appointments" asp-action="Summary" asp-route-id="@v.Id" class="btn btn-primary btn-sm">Xem phiếu kết quả</a>
+                                <button type="button" class="btn btn-outline btn-sm"
+                                        data-open-complete-modal
+                                        data-visit-id="@v.Id"
+                                        data-visit-label="@visitModalLabel"
+                                        data-visit-diagnosis="@(v.Diagnosis ?? "")"
+                                        data-visit-advice="@(v.DoctorAdvice ?? "")"
+                                        data-visit-followup="@(v.FollowUpDate.HasValue ? v.FollowUpDate.Value.ToString("yyyy-MM-dd", inv) : "")"
+                                        data-form-action="/Doctor/UpdateSummary"
+                                        data-modal-title="Chỉnh sửa kết quả khám"
+                                        data-base-day="@visitBaseDay">Sửa kết quả</button>
+                            }
+                            <a asp-controller="Appointments" asp-action="Ticket" asp-route-id="@v.Id" class="btn btn-outline btn-sm">Phiếu QR</a>
+                            @if (canMarkNoShow)
+                            {
+                                <form asp-action="MarkNoShow" method="post" class="inline-form">
+                                    <input type="hidden" name="visitId" value="@v.Id" />
+                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                    <button type="submit" class="btn btn-ghost btn-sm" data-confirm="Xác nhận đánh dấu bệnh nhân không đến khám?">Vắng mặt</button>
+                                </form>
+                            }
+                            @if (canCancel)
+                            {
+                                <button type="button" class="btn btn-danger btn-sm" data-cancel-visit
+                                        data-visit-id="@v.Id" data-visit-stamp="@v.ConcurrencyStamp"
+                                        data-visit-label="@visitModalLabel">Hủy hẹn</button>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        </section>
+    }
+}
+
+<div class="overlay-backdrop modal-center" id="complete-visit-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cv-modal-title">
+    <div class="modal-panel">
+        <div class="drawer-head">
+            <h3 id="cv-modal-title">Hoàn tất khám &amp; Ghi kết quả</h3>
+            <button type="button" class="icon-btn" data-close-overlay aria-label="Đóng">×</button>
+        </div>
+        <p style="color:var(--muted);margin-bottom:14px;">Lượt khám: <strong id="cv-visit-label" style="color:var(--ink);"></strong></p>
+        <form id="complete-visit-form" action="/Doctor/CompleteVisit" method="post" class="stack-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="visitId" id="cv-visit-id" />
+            <input type="hidden" name="returnUrl" value="@currentUrl" />
+            <div class="field">
+                <label for="cv-diagnosis">Chẩn đoán / Kết luận của bác sĩ *</label>
+                <textarea name="diagnosis" id="cv-diagnosis" rows="3" maxlength="1000" required placeholder="Nhập chẩn đoán hoặc kết luận chính sau khi thăm khám..."></textarea>
+            </div>
+            <div class="field">
+                <label for="cv-advice">Lời dặn &amp; Hướng dẫn chăm sóc / dùng thuốc <small>Tùy chọn</small></label>
+                <textarea name="doctorAdvice" id="cv-advice" rows="4" maxlength="2000" placeholder="Ví dụ: Uống thuốc đúng giờ, kiêng đồ lạnh, theo dõi huyết áp tại nhà..."></textarea>
+            </div>
+            <div class="field">
+                <label for="cv-followup">Ngày đề xuất tái khám <small>Tùy chọn</small></label>
+                <input type="date" name="followUpDate" id="cv-followup" />
+                <div class="followup-row" style="margin-top:8px;">
+                    <span class="followup-label">Chọn nhanh:</span>
+                    <button type="button" class="followup-chip" data-followup-days="7">+7 ngày</button>
+                    <button type="button" class="followup-chip" data-followup-days="14">+14 ngày</button>
+                    <button type="button" class="followup-chip" data-followup-days="30">+30 ngày</button>
+                    <button type="button" class="followup-chip" data-followup-days="0">Xóa ngày</button>
+                </div>
+            </div>
+            <div class="form-actions-end">
+                <button type="button" class="btn btn-ghost" data-close-overlay>Đóng</button>
+                <button type="submit" class="btn btn-success" data-loading-text="Đang lưu kết quả...">Lưu kết quả khám</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="cancel-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Hủy lịch khám</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <p style="color:var(--muted);margin-bottom:14px;">Lịch hẹn: <strong id="cancel-visit-label" style="color:var(--ink);"></strong></p>
+        <form asp-action="CancelVisit" method="post" class="stack-form">
+            <input type="hidden" name="visitId" id="cancel-visit-id" />
+            <input type="hidden" name="concurrencyStamp" id="cancel-visit-stamp" />
+            <input type="hidden" name="returnUrl" value="@currentUrl" />
+            <div class="field"><label>Lý do hủy *</label><textarea name="cancelReason" rows="3" required placeholder="Nhập lý do hủy..."></textarea></div>
+            <div class="form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Đóng</button><button type="submit" class="btn btn-danger">Xác nhận hủy</button></div>
+        </form>
+    </div>
+</div>
