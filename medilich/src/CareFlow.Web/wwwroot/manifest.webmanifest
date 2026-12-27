@@ -1,0 +1,37 @@
+{
+  "name": "CareFlow — Đặt lịch khám Thông minh",
+  "short_name": "CareFlow",
+  "description": "Hệ thống Quản lý Bệnh nhân & Đặt lịch khám Thông minh theo thời gian thực (UTC+7).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f8fb",
+  "theme_color": "#0d9488",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icons/careflow-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Tìm giờ khám",
+      "short_name": "Đặt lịch",
+      "url": "/"
+    },
+    {
+      "name": "Lịch hẹn của tôi",
+      "short_name": "Lịch hẹn",
+      "url": "/Appointments"
+    },
+    {
+      "name": "Tra cứu mã hẹn",
+      "short_name": "Tra cứu",
+      "url": "/Lookup"
+    }
+  ]
+}
