@@ -1,0 +1,49 @@
+services:
+  careflow-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: careflow-web
+    ports:
+      - "5080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CareFlow__DatabaseProvider: Sqlite
+      CareFlow__SeedInitialData: "true"
+    volumes:
+      - careflow_data:/app/App_Data
+    restart: unless-stopped
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: careflow-sqlserver
+    profiles: ["sqlserver"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${CAREFLOW_SA_PASSWORD:-CareFlow#Sql2026!}"
+    ports:
+      - "1433:1433"
+    volumes:
+      - careflow_mssql:/var/opt/mssql
+    restart: unless-stopped
+
+  careflow-web-sqlserver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: careflow-web-sqlserver
+    profiles: ["sqlserver"]
+    depends_on:
+      - sqlserver
+    ports:
+      - "5081:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      CareFlow__DatabaseProvider: SqlServer
+      CareFlow__SeedInitialData: "true"
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=CareFlowDb;User Id=sa;Password=${CAREFLOW_SA_PASSWORD:-CareFlow#Sql2026!};TrustServerCertificate=True;"
+    restart: unless-stopped
+
+volumes:
+  careflow_data:
+  careflow_mssql:

@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.git/
+src/CareFlow.Web/App_Data/*.db*
+tests/
+docs/
