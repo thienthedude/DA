@@ -1,0 +1,38 @@
+# .NET / Visual Studio / IDE artifacts
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+TestResults/
+
+# Local SQLite database & runtime data
+*.db
+*.db-shm
+*.db-wal
+App_Data/
+
+# Local secrets (NEVER commit API keys or local overrides)
+appsettings.Local.json
+appsettings.*.Local.json
+.env
+.env.*
+
+# Local AI tooling & third-party skill packs (keep thesis repo clean)
+.agents/
+medilich/.agents/
+medilich/AGENTS.md
+.qoder/
+medilich/.qoder/
+.superpowers/
+medilich/.superpowers/
+medilich/docs/superpowers/
+
+# OS & temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.log

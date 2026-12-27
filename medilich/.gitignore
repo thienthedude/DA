@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+App_Data/
+TestResults/
+.superpowers/
+appsettings.Local.json
+appsettings.*.Local.json
