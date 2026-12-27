@@ -1,0 +1,77 @@
+@model IReadOnlyList<SpecialtyDto>
+@{ ViewData["Title"] = "Quản lý chuyên khoa"; }
+
+<div class="page-header animate-fade-up">
+    <div><span class="page-eyebrow">Danh mục phòng khám</span><h1>Quản lý chuyên khoa</h1><p class="subtitle">Cấu hình danh mục chuyên khoa phục vụ lọc bác sĩ và hệ thống đặt lịch.</p></div>
+    <button type="button" class="btn btn-primary" data-open-overlay="create-spec-modal">+ Thêm chuyên khoa</button>
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Mã</th><th>Tên chuyên khoa</th><th>Mô tả</th><th>Số bác sĩ</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr>
+                        <td><code>@s.Code</code></td>
+                        <td><strong>@s.Name</strong></td>
+                        <td style="color:var(--muted);max-width:440px;">@s.Description</td>
+                        <td><span class="pill pill-neutral">@s.DoctorCount bác sĩ</span></td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-outline btn-sm"
+                                        data-id="@s.Id" data-name="@s.Name" data-code="@s.Code" data-desc="@s.Description" data-icon="@s.IconKey" data-stamp="@s.ConcurrencyStamp"
+                                        onclick="openEditSpec(this)">Sửa</button>
+                                <form asp-action="DeleteSpecialty" method="post" class="inline-form" onsubmit="return confirm('Xóa chuyên khoa này?');">
+                                    <input type="hidden" name="id" value="@s.Id" /><button type="submit" class="btn btn-danger btn-sm">Xóa</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="create-spec-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Thêm chuyên khoa mới</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="CreateSpecialty" method="post" class="grid-form">
+            <div class="field"><label>Tên chuyên khoa *</label><input type="text" name="name" required /></div>
+            <div class="field"><label>Mã viết tắt</label><input type="text" name="code" maxlength="16" /></div>
+            <input type="hidden" name="iconKey" value="stethoscope" />
+            <div class="field field-full"><label>Mô tả ngắn</label><textarea name="description" rows="3"></textarea></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu chuyên khoa</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="edit-spec-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Cập nhật chuyên khoa</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="UpdateSpecialty" method="post" class="grid-form">
+            <input type="hidden" name="id" id="es-id" /><input type="hidden" name="iconKey" id="es-icon" /><input type="hidden" name="concurrencyStamp" id="es-stamp" />
+            <div class="field"><label>Tên chuyên khoa *</label><input type="text" name="name" id="es-name" required /></div>
+            <div class="field"><label>Mã viết tắt</label><input type="text" name="code" id="es-code" maxlength="16" /></div>
+            <div class="field field-full"><label>Mô tả ngắn</label><textarea name="description" id="es-desc" rows="3"></textarea></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openEditSpec(btn) {
+            const d = btn.dataset;
+            document.getElementById("es-id").value = d.id;
+            document.getElementById("es-name").value = d.name;
+            document.getElementById("es-code").value = d.code;
+            document.getElementById("es-desc").value = d.desc;
+            document.getElementById("es-icon").value = d.icon;
+            document.getElementById("es-stamp").value = d.stamp;
+            window.CareFlowUI.openOverlay("edit-spec-modal");
+        }
+    </script>
+}

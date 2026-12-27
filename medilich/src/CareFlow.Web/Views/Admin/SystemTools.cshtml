@@ -1,0 +1,103 @@
+@model AdminSystemToolsViewModel
+@{
+    ViewData["Title"] = "Sao lưu & Quản lý dữ liệu";
+    var s = Model.Status;
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Quản trị vận hành &amp; An toàn dữ liệu</span>
+        <h1>Sao lưu &amp; Quản lý dữ liệu</h1>
+        <p class="subtitle">Trạng thái dữ liệu phòng khám lúc <strong>@Model.NowVietnam.ToString("HH:mm:ss dd/MM/yyyy", inv)</strong>.</p>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi-card" style="--stagger:0"><div class="kpi-top"><span class="kpi-label">Chuyên khoa &amp; Bác sĩ</span></div><div class="kpi-value">@s.Specialties / @s.Doctors</div><div class="kpi-foot">Chuyên khoa / Bác sĩ đang quản lý</div></div>
+    <div class="kpi-card" style="--stagger:1"><div class="kpi-top"><span class="kpi-label">Hồ sơ bệnh nhân</span></div><div class="kpi-value">@s.Patients</div><div class="kpi-foot">Bao gồm cả hồ sơ người thân</div></div>
+    <div class="kpi-card" style="--stagger:2"><div class="kpi-top"><span class="kpi-label">Lịch hẹn lưu trữ</span></div><div class="kpi-value">@s.Visits</div><div class="kpi-foot">Toàn bộ lịch hẹn trong hệ thống</div></div>
+    <div class="kpi-card" style="--stagger:3"><div class="kpi-top"><span class="kpi-label">Nhắc lịch &amp; Thông báo</span></div><div class="kpi-value">@s.OutboxMessages / @s.Notifications</div><div class="kpi-foot">Lượt nhắc lịch / Thông báo đã gửi</div></div>
+</div>
+
+<div class="system-tools-grid animate-fade-up">
+    <section class="surface-card system-tool-card">
+        <div class="card-head">
+            <h2>Sao lưu dữ liệu</h2>
+            <span class="pill pill-teal">An toàn</span>
+        </div>
+        <p class="system-tool-desc">
+            Tải về bản sao lưu đầy đủ dữ liệu phòng khám để lưu trữ dự phòng mà không làm gián đoạn quá trình đặt lịch của người dùng.
+        </p>
+        <div class="system-tool-action">
+            @if (string.Equals(s.Provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+            {
+                <a asp-controller="Admin" asp-action="DownloadBackup" class="btn btn-primary">
+                    Tải tệp sao lưu (.db)
+                </a>
+            }
+            else
+            {
+                <div class="alert alert-info" style="margin-bottom:0;">
+                    Hệ thống đang kết nối máy chủ cơ sở dữ liệu tập trung. Vui lòng thực hiện sao lưu định kỳ từ công cụ quản trị máy chủ.
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="surface-card system-tool-card">
+        <div class="card-head">
+            <h2>Chế độ dữ liệu sạch (0 dữ liệu giả)</h2>
+            <span class="pill pill-sky">Vận hành thực tế</span>
+        </div>
+        <p class="system-tool-desc">
+            Xóa toàn bộ lịch hẹn, hàng chờ, lời nhắc lịch và thông báo mẫu để vận hành hoàn toàn từ dữ liệu thực tế. Vẫn giữ nguyên danh mục chuyên khoa, bác sĩ, ca làm việc và tài khoản sẵn có.
+        </p>
+        <div class="system-tool-action">
+            @if (s.AllowDemoReset)
+            {
+                <form asp-controller="Admin" asp-action="ClearOperationalData" method="post" onsubmit="return confirm('Xóa sạch toàn bộ lịch hẹn, hàng chờ và thông báo hiện tại? Chuyên khoa, bác sĩ, ca làm việc và tài khoản vẫn được giữ nguyên.');">
+                    <button type="submit" class="btn btn-outline" data-loading-text="Đang xóa dữ liệu mẫu...">
+                        Xóa sạch lịch hẹn &amp; thông báo mẫu
+                    </button>
+                </form>
+            }
+            else
+            {
+                <div class="alert alert-info" style="margin-bottom:0;">
+                    Tính năng dọn dữ liệu đang tạm khóa để bảo vệ dữ liệu vận hành hiện có.
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="surface-card system-tool-card">
+        <div class="card-head">
+            <h2>Nạp dữ liệu minh họa (tùy chọn)</h2>
+            <span class="pill pill-violet">Trình diễn</span>
+        </div>
+        <p class="system-tool-desc">
+            Tạo bộ lịch hẹn và hồ sơ minh họa (5 chuyên khoa, 10 bác sĩ) khi cần xem nhanh các biểu đồ thống kê hoặc lập báo cáo trình diễn.
+        </p>
+        <div class="system-tool-action">
+            @if (s.AllowDemoReset)
+            {
+                <form asp-controller="Admin" asp-action="ResetDemoData" method="post" onsubmit="return confirm('Thao tác này sẽ thay thế dữ liệu hiện tại bằng bộ dữ liệu minh họa. Bạn có chắc chắn muốn tiếp tục?');">
+                    <button type="submit" class="btn btn-danger" data-loading-text="Đang nạp dữ liệu minh họa...">
+                        Nạp bộ dữ liệu minh họa
+                    </button>
+                </form>
+            }
+            else
+            {
+                <div class="alert alert-info" style="margin-bottom:0;">
+                    Tính năng nạp dữ liệu minh họa đang tạm khóa để bảo vệ dữ liệu vận hành hiện có.
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+<div class="system-tech-footer animate-fade-up">
+    <a href="/api/docs" class="tech-subtle-link">Tài liệu kết nối API cho lập trình viên →</a>
+</div>

@@ -1,0 +1,99 @@
+@model AdminDoctorsViewModel
+@{ ViewData["Title"] = "Quản lý bác sĩ"; }
+
+<div class="page-header animate-fade-up">
+    <div><span class="page-eyebrow">Danh mục chuyên môn</span><h1>Quản lý bác sĩ</h1><p class="subtitle">Cập nhật chuyên khoa, chức danh, phòng khám và tài khoản đăng nhập bác sĩ.</p></div>
+    <button type="button" class="btn btn-primary" data-open-overlay="create-doc-modal">+ Thêm bác sĩ</button>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Doctors" class="toolbar-filters">
+        <div class="field" style="min-width:220px;">
+            <label>Lọc theo chuyên khoa</label>
+            <select name="specialtyId" onchange="this.form.submit()">
+                <option value="">Tất cả chuyên khoa</option>
+                @foreach (var s in Model.Specialties) { <option value="@s.Id" selected="@(s.Id == Model.SpecialtyId)">@s.Name</option> }
+            </select>
+        </div>
+    </form>
+    <span class="toolbar-count">@Model.Doctors.Count bác sĩ</span>
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Bác sĩ</th><th>Chuyên khoa</th><th>Phòng / KN</th><th>Tài khoản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var d in Model.Doctors)
+                {
+                    <tr>
+                        <td><div class="cell-stack"><span class="cell-primary">@d.Name</span><span class="cell-sub">@d.Title</span></div></td>
+                        <td><span class="pill pill-neutral">@d.SpecialtyName</span></td>
+                        <td><div class="cell-stack"><span class="cell-primary">@d.ClinicRoom</span><span class="cell-sub">@d.YearsExperience năm KN</span></div></td>
+                        <td>@if (d.UserName is not null) { <code>@d.UserName</code> } else { <span class="cell-sub">Chưa gắn</span> }</td>
+                        <td><span class="status-badge @(d.IsActive ? "status-confirmed" : "status-muted")">@(d.IsActive ? "Hoạt động" : "Tạm ngưng")</span></td>
+                        <td>
+                            <button type="button" class="btn btn-outline btn-sm"
+                                    data-id="@d.Id" data-spec="@d.SpecialtyId" data-name="@d.Name" data-title="@d.Title"
+                                    data-years="@d.YearsExperience" data-room="@d.ClinicRoom" data-bio="@d.Bio"
+                                    data-active="@d.IsActive.ToString().ToLowerInvariant()" data-stamp="@d.ConcurrencyStamp"
+                                    onclick="openEditDoctor(this)">Sửa</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="create-doc-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Thêm bác sĩ mới</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="CreateDoctor" method="post" class="grid-form">
+            <div class="field"><label>Họ tên *</label><input type="text" name="name" required /></div>
+            <div class="field"><label>Chuyên khoa *</label><select name="specialtyId" required>@foreach (var s in Model.Specialties) { <option value="@s.Id">@s.Name</option> }</select></div>
+            <div class="field"><label>Học vị</label><input type="text" name="title" value="ThS. BS" /></div>
+            <div class="field"><label>Phòng khám</label><input type="text" name="clinicRoom" value="P.103" /></div>
+            <div class="field"><label>Số năm kinh nghiệm</label><input type="number" name="yearsExperience" value="5" min="0" max="60" /></div>
+            <div class="field"><label>Tài khoản <small>(tùy chọn)</small></label><input type="text" name="newUserName" placeholder="doctor11" /></div>
+            <div class="field field-full"><label>Mật khẩu khởi tạo</label><input type="password" name="newPassword" placeholder="CareFlow@123" /></div>
+            <div class="field field-full"><label>Giới thiệu</label><textarea name="bio" rows="2"></textarea></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu bác sĩ</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-backdrop modal-center" id="edit-doc-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Cập nhật bác sĩ</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <form asp-action="UpdateDoctor" method="post" class="grid-form">
+            <input type="hidden" name="id" id="ed-id" /><input type="hidden" name="concurrencyStamp" id="ed-stamp" />
+            <div class="field"><label>Họ tên *</label><input type="text" name="name" id="ed-name" required /></div>
+            <div class="field"><label>Chuyên khoa *</label><select name="specialtyId" id="ed-spec" required>@foreach (var s in Model.Specialties) { <option value="@s.Id">@s.Name</option> }</select></div>
+            <div class="field"><label>Học vị</label><input type="text" name="title" id="ed-title" /></div>
+            <div class="field"><label>Phòng khám</label><input type="text" name="clinicRoom" id="ed-room" /></div>
+            <div class="field"><label>Kinh nghiệm</label><input type="number" name="yearsExperience" id="ed-years" min="0" max="60" /></div>
+            <div class="field"><label>Trạng thái</label><select name="isActive" id="ed-active"><option value="true">Hoạt động</option><option value="false">Tạm ngưng</option></select></div>
+            <div class="field field-full"><label>Giới thiệu</label><textarea name="bio" id="ed-bio" rows="2"></textarea></div>
+            <div class="field-full form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Lưu thay đổi</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openEditDoctor(btn) {
+            const d = btn.dataset;
+            document.getElementById("ed-id").value = d.id;
+            document.getElementById("ed-name").value = d.name;
+            document.getElementById("ed-spec").value = d.spec;
+            document.getElementById("ed-title").value = d.title;
+            document.getElementById("ed-room").value = d.room;
+            document.getElementById("ed-years").value = d.years;
+            document.getElementById("ed-bio").value = d.bio;
+            document.getElementById("ed-active").value = d.active;
+            document.getElementById("ed-stamp").value = d.stamp;
+            window.CareFlowUI.openOverlay("edit-doc-modal");
+        }
+    </script>
+}

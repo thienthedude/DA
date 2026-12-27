@@ -1,0 +1,75 @@
+@model AdminOutboxViewModel
+@{
+    ViewData["Title"] = "Nhắc lịch khám tự động";
+    ViewData["RealtimePage"] = "audit";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Nhắc hẹn trước 24 giờ &amp; 2 giờ · Không gửi trùng</span>
+        <h1>Nhắc lịch khám tự động</h1>
+        <p class="subtitle">Hệ thống tự động kiểm tra các lịch hẹn sắp tới để gửi nhắc lịch qua Email, SMS và thông báo cho bệnh nhân. Cập nhật lúc <strong>@Model.GeneratedAtVietnam.ToString("HH:mm:ss dd/MM/yyyy", inv)</strong>.</p>
+    </div>
+    <form asp-controller="Admin" asp-action="RunReminders" method="post" class="inline-form">
+        <button type="submit" class="btn btn-primary" data-loading-text="Đang quét lịch hẹn...">
+            Quét &amp; gửi nhắc lịch ngay
+        </button>
+    </form>
+</div>
+
+<div class="preset-pills animate-fade-up">
+    <a class="preset-pill @(Model.ChannelFilter == "all" ? "active" : "")" asp-action="Outbox" asp-route-channel="all">Tất cả (@Model.Messages.Count)</a>
+    <a class="preset-pill @(Model.ChannelFilter == "Email" ? "active" : "")" asp-action="Outbox" asp-route-channel="Email">Email</a>
+    <a class="preset-pill @(Model.ChannelFilter == "SMS" ? "active" : "")" asp-action="Outbox" asp-route-channel="SMS">SMS</a>
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Thời điểm gửi</th>
+                    <th>Kênh &amp; Mốc</th>
+                    <th>Người nhận</th>
+                    <th>Tiêu đề &amp; Nội dung nhắc lịch</th>
+                    <th>Trạng thái</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Messages.Count == 0)
+                {
+                    <tr>
+                        <td colspan="5" style="text-align:center;color:var(--muted);padding:34px;">
+                            Chưa có thông báo nhắc lịch nào được phát đi. Bấm <strong>Quét &amp; gửi nhắc lịch ngay</strong> để kiểm tra các lịch hẹn trong 24 giờ tới.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var m in Model.Messages)
+                    {
+                        var typeLabel = m.ReminderType == "2h" ? "Trước 2 giờ" : m.ReminderType == "24h" ? "Trước 24 giờ" : m.ReminderType;
+                        <tr>
+                            <td class="ts-cell">@m.CreatedAtVietnam.ToString("dd/MM/yyyy HH:mm:ss", inv)</td>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="pill @(m.Channel == "Email" ? "pill-sky" : "pill-teal")">@m.Channel</span>
+                                    <span class="cell-sub">@typeLabel</span>
+                                </div>
+                            </td>
+                            <td><code>@m.RecipientAddress</code></td>
+                            <td style="min-width:280px;">
+                                <div class="cell-stack">
+                                    <span class="cell-primary">@m.Subject</span>
+                                    <span class="cell-sub" style="white-space:normal;line-height:1.45;">@m.Body</span>
+                                </div>
+                            </td>
+                            <td><span class="status-badge status-confirmed">Đã gửi</span></td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

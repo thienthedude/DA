@@ -1,0 +1,103 @@
+@model AdminUsersViewModel
+@{
+    ViewData["Title"] = "Quản lý tài khoản";
+    var inv = CultureInfo.InvariantCulture;
+    var currentUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+
+    static string FormatRoleLabel(string roleCode) => roleCode switch
+    {
+        "Admin" => "Quản trị viên",
+        "Receptionist" => "Lễ tân",
+        "Doctor" => "Bác sĩ",
+        "Patient" => "Bệnh nhân",
+        _ => roleCode
+    };
+}
+
+<div class="page-header animate-fade-up">
+    <div><span class="page-eyebrow">Bảo mật &amp; Phân quyền</span><h1>Quản lý tài khoản</h1><p class="subtitle">Kiểm soát trạng thái hoạt động và đặt lại mật khẩu cho Quản trị viên, Lễ tân, Bác sĩ và Bệnh nhân.</p></div>
+</div>
+
+<div class="preset-pills animate-fade-up">
+    <a class="preset-pill @(Model.RoleFilter == "all" ? "active" : "")" asp-action="Users" asp-route-role="all" asp-route-q="@Model.Query">Tất cả vai trò</a>
+    <a class="preset-pill @(Model.RoleFilter == "Admin" ? "active" : "")" asp-action="Users" asp-route-role="Admin" asp-route-q="@Model.Query">Quản trị viên</a>
+    <a class="preset-pill @(Model.RoleFilter == "Receptionist" ? "active" : "")" asp-action="Users" asp-route-role="Receptionist" asp-route-q="@Model.Query">Lễ tân</a>
+    <a class="preset-pill @(Model.RoleFilter == "Doctor" ? "active" : "")" asp-action="Users" asp-route-role="Doctor" asp-route-q="@Model.Query">Bác sĩ</a>
+    <a class="preset-pill @(Model.RoleFilter == "Patient" ? "active" : "")" asp-action="Users" asp-route-role="Patient" asp-route-q="@Model.Query">Bệnh nhân</a>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Users" class="toolbar-filters" style="flex:1;">
+        <div class="field">
+            <label>Vai trò</label>
+            <select name="role">
+                <option value="all" selected="@(Model.RoleFilter == "all")">Tất cả vai trò</option>
+                <option value="Admin" selected="@(Model.RoleFilter == "Admin")">Quản trị viên</option>
+                <option value="Receptionist" selected="@(Model.RoleFilter == "Receptionist")">Lễ tân</option>
+                <option value="Doctor" selected="@(Model.RoleFilter == "Doctor")">Bác sĩ</option>
+                <option value="Patient" selected="@(Model.RoleFilter == "Patient")">Bệnh nhân</option>
+            </select>
+        </div>
+        <div class="field" style="flex:1;min-width:200px;"><label>Tìm kiếm</label><input type="text" name="q" value="@Model.Query" placeholder="Tên đăng nhập, họ tên, email..." /></div>
+        <button type="submit" class="btn btn-primary">Lọc</button>
+    </form>
+    <span class="toolbar-count">@Model.Pagination.TotalCount tài khoản</span>
+</div>
+
+<div class="surface-card table-card animate-fade-up">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Ngày tạo</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var u in Model.Users)
+                {
+                    var roleClass = u.RoleCode == "Admin" ? "pill-violet" : u.RoleCode == "Receptionist" ? "pill-amber" : u.RoleCode == "Doctor" ? "pill-sky" : "pill-teal";
+                    <tr>
+                        <td><code>@u.UserName</code></td>
+                        <td><strong>@u.FullName</strong><br /><small style="color:var(--muted);">@u.Email</small></td>
+                        <td><span class="pill @roleClass">@FormatRoleLabel(u.RoleCode)</span></td>
+                        <td style="font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--muted);">@u.CreatedAtVietnam.ToString("dd/MM/yyyy HH:mm", inv)</td>
+                        <td><span class="status-badge @(u.IsEnabled ? "status-confirmed" : "status-cancelled")">@(u.IsEnabled ? "Hoạt động" : "Đang khóa")</span></td>
+                        <td>
+                            <div class="row-actions">
+                                @if (u.Id != Model.CurrentUserId)
+                                {
+                                    <form asp-action="ToggleUserEnabled" method="post" class="inline-form">
+                                        <input type="hidden" name="userId" value="@u.Id" />
+                                        <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                        <button type="submit" class="btn @(u.IsEnabled ? "btn-danger" : "btn-success") btn-sm">@(u.IsEnabled ? "Khóa" : "Mở khóa")</button>
+                                    </form>
+                                }
+                                <button type="button" class="btn btn-outline btn-sm" data-uid="@u.Id" data-uname="@u.UserName" onclick="openResetPwd(this)">Đặt lại MK</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @await Html.PartialAsync("_Pagination", Model.Pagination)
+</div>
+
+<div class="overlay-backdrop modal-center" id="reset-pwd-modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+        <div class="drawer-head"><h3>Đặt lại mật khẩu</h3><button type="button" class="icon-btn" data-close-overlay>×</button></div>
+        <p style="color:var(--muted);margin-bottom:14px;">Tài khoản: <code id="rp-uname"></code></p>
+        <form asp-action="ResetUserPassword" method="post" class="stack-form">
+            <input type="hidden" name="userId" id="rp-uid" />
+            <input type="hidden" name="returnUrl" value="@currentUrl" />
+            <div class="field"><label>Mật khẩu mới * <small>(≥ 6 ký tự)</small></label><input type="password" name="newPassword" minlength="6" required /></div>
+            <div class="form-actions-end"><button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button><button type="submit" class="btn btn-primary">Cập nhật mật khẩu</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function openResetPwd(btn) {
+            document.getElementById("rp-uid").value = btn.dataset.uid;
+            document.getElementById("rp-uname").textContent = btn.dataset.uname;
+            window.CareFlowUI.openOverlay("reset-pwd-modal");
+        }
+    </script>
+}
