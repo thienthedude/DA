@@ -1,0 +1,128 @@
+@model PublicLookupViewModel
+@{
+    ViewData["Title"] = "Tra cứu nhanh mã lịch hẹn";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="lookup-shell animate-fade-up">
+    <section class="lookup-hero-banner neural-banner glow-rim">
+        <canvas class="neural-canvas" data-neural-canvas aria-hidden="true"></canvas>
+        <div class="lookup-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <circle cx="11.5" cy="11" r="2.75" />
+                <path d="m15.5 15-2-2" />
+            </svg>
+        </div>
+        <span class="page-eyebrow"><span class="pulse-dot"></span>Tra cứu bảo mật · Không cần đăng nhập</span>
+        <h1>Tra cứu nhanh trạng thái lịch hẹn</h1>
+        <p class="subtitle">Nhập <strong>mã lịch hẹn</strong> và <strong>4 số cuối điện thoại</strong> để xem nhanh giờ khám, phòng khám và tình trạng tiếp đón.</p>
+    </section>
+
+    <div class="lookup-form-card glow-rim scan-zone" id="lookup-scan-card">
+        <form asp-action="LookupPost" method="post" class="grid-form" data-scan-target="#lookup-scan-card">
+            <div class="field">
+                <label for="l-code">Mã lịch hẹn *</label>
+                <div class="input-icon-wrap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2" />
+                        <line x1="7" y1="9" x2="17" y2="9" />
+                        <line x1="7" y1="14" x2="13" y2="14" />
+                    </svg>
+                    <input id="l-code" type="text" name="bookingCode" value="@Model.BookingCode" placeholder="Nhập mã lịch hẹn (VD: CF-...)" autocomplete="off" required style="font-family:var(--font-mono);" />
+                </div>
+            </div>
+            <div class="field">
+                <label for="l-phone">4 số cuối điện thoại *</label>
+                <div class="input-icon-wrap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
+                    <input id="l-phone" type="text" name="phoneLast4" value="@Model.PhoneLast4" maxlength="4" pattern="[0-9]{4}" inputmode="numeric" placeholder="Nhập 4 chữ số cuối" required style="font-family:var(--font-mono);" />
+                </div>
+            </div>
+            <div class="field-full form-actions-end" style="margin-top:4px;">
+                <button type="submit" class="btn btn-primary btn-block btn-lg" data-loading-text="Đang tra cứu lịch hẹn...">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    Tra cứu lịch hẹn
+                </button>
+            </div>
+        </form>
+    </div>
+
+    @if (Model.Searched && !string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger" role="alert"><span>@Model.ErrorMessage</span></div>
+    }
+
+    @if (Model.Result is not null)
+    {
+        var r = Model.Result;
+        var (badgeClass, statusLabel) = r.Status switch
+        {
+            VisitStatus.Pending => ("status-pending", "Chờ xác nhận"),
+            VisitStatus.Confirmed => ("status-confirmed", "Đã xác nhận"),
+            VisitStatus.InProgress => ("status-inprogress", "Đang khám"),
+            VisitStatus.Completed => ("status-completed", "Hoàn tất khám"),
+            VisitStatus.NoShow => ("status-noshow", "Vắng mặt"),
+            _ => ("status-cancelled", "Đã hủy")
+        };
+
+        <article class="surface-card glow-rim animate-fade-up">
+            <div class="card-head">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <code>@r.BookingCode</code>
+                    <span class="status-badge @badgeClass">@statusLabel</span>
+                    @if (r.QueueNumber.HasValue)
+                    {
+                        <span class="pill pill-sky">STT #@r.QueueNumber.Value.ToString("00", inv)</span>
+                    }
+                    @if (r.CheckedInAtVietnam.HasValue)
+                    {
+                        <span class="pill pill-teal">✓ Đã tiếp đón @r.CheckedInAtVietnam.Value.ToString("HH:mm", inv)</span>
+                    }
+                    @if (r.CompletedAtVietnam.HasValue)
+                    {
+                        <span class="pill pill-teal">✓ Hoàn tất @r.CompletedAtVietnam.Value.ToString("HH:mm dd/MM", inv)</span>
+                    }
+                </div>
+                <span class="pill pill-neutral">Phòng @r.ClinicRoom</span>
+            </div>
+
+            <div class="ticket-time-hero" style="margin-bottom:16px;">
+                <div><span class="ticket-field-label">Ngày khám</span><strong>@r.Start.ToString("dd/MM/yyyy", inv)</strong></div>
+                <div><span class="ticket-field-label">Khung giờ (Giờ Việt Nam)</span><strong>@r.Start.ToString("HH:mm", inv) – @r.End.ToString("HH:mm", inv)</strong></div>
+                <div><span class="ticket-field-label">Bệnh nhân</span><strong style="color:var(--ink);">@r.MaskedPatientName</strong></div>
+            </div>
+
+            <dl class="ticket-dl">
+                <div><dt>Chuyên khoa</dt><dd>@r.SpecialtyName</dd></div>
+                <div><dt>Bác sĩ</dt><dd>@r.DoctorName <small>(@r.DoctorTitle)</small></dd></div>
+            </dl>
+        </article>
+    }
+
+    <div class="lookup-trust-grid">
+        <div class="lookup-trust-card">
+            <span class="lookup-trust-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </span>
+            <strong>Bảo vệ quyền riêng tư</strong>
+            <span>Chỉ hiển thị tên rút gọn (ví dụ <code>Nguyễn *** Anh</code>) sau khi khớp đúng 4 số cuối SĐT.</span>
+        </div>
+        <div class="lookup-trust-card">
+            <span class="lookup-trust-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </span>
+            <strong>Cập nhật tức thì</strong>
+            <span>Trạng thái xác nhận, đổi lịch và thời điểm tiếp đón tại quầy luôn được cập nhật theo Giờ Việt Nam.</span>
+        </div>
+        <a asp-controller="Queue" asp-action="Board" class="lookup-trust-card" style="color:inherit;">
+            <span class="lookup-trust-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </span>
+            <strong style="color:var(--primary);">Bảng gọi số phòng chờ →</strong>
+            <span>Theo dõi số thứ tự đang khám trực tiếp tại từng phòng mà không cần đăng nhập.</span>
+        </a>
+    </div>
+</div>

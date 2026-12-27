@@ -1,0 +1,77 @@
+@model RankedSlot
+@{
+    var s = Model.Slot;
+    var inv = CultureInfo.InvariantCulture;
+    var duration = (int)(s.End - s.Start).TotalMinutes;
+    var initials = string.Concat(s.DoctorName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 0 && char.IsLetter(w[0])).TakeLast(2).Select(w => w[0]));
+    var ringClass = s.MatchScore >= 85 ? "" : s.MatchScore >= 65 ? "score-mid" : "score-low";
+    var dayLabel = s.Start.ToString("dd/MM/yyyy", inv);
+    var startHm = s.Start.ToString("HH:mm", inv);
+    var endHm = s.End.ToString("HH:mm", inv);
+}
+
+<li class="slot-card @(Model.Rank == 1 && !Model.IsFallback ? "rank-1 glow-rim" : "")" style="--stagger:@(Math.Min(Model.Rank - 1, 8))">
+    <div class="score-ring-wrap" title="Độ phù hợp: @s.MatchScore%">
+        <svg class="score-ring" viewBox="0 0 60 60" aria-hidden="true">
+            <circle class="score-ring-bg" cx="30" cy="30" r="26" />
+            <circle class="score-ring-fg @ringClass" cx="30" cy="30" r="26" data-score-ring="@s.MatchScore" />
+        </svg>
+        <div class="score-value"><strong style="font-size:13.5px;">@s.MatchScore%</strong><small>phù hợp</small></div>
+    </div>
+
+    <div class="slot-main">
+        <div class="slot-time-row">
+            <span class="slot-time">@startHm <span>– @endHm</span></span>
+            @if (Model.IsFallback) { <span class="pill pill-sky">@dayLabel</span> }
+            @if (Model.Rank == 1 && !Model.IsFallback) { <span class="best-badge">★ Gợi ý hàng đầu</span> }
+            else if (Model.Rank <= 3 && !Model.IsFallback) { <span class="pill pill-teal">Gợi ý #@Model.Rank</span> }
+        </div>
+        <div class="slot-doctor-row">
+            <span class="doc-name">
+                <span class="user-avatar av-doctor" style="width:24px;height:24px;font-size:10px;">@initials</span>
+                @s.DoctorName
+            </span>
+            @if (!string.IsNullOrWhiteSpace(s.DoctorTitle)) { <span class="doc-meta">@s.DoctorTitle</span> }
+            @if (!string.IsNullOrWhiteSpace(s.ClinicRoom)) { <span class="doc-meta">· Phòng @s.ClinicRoom</span> }
+        </div>
+        <p class="slot-reason">@s.Reason</p>
+        @if (s.Highlights is { Count: > 0 })
+        {
+            <div class="highlight-tags">
+                @foreach (var tag in s.Highlights) { <span class="highlight-tag">@tag</span> }
+            </div>
+        }
+    </div>
+
+    <div class="slot-cta">
+        <span class="duration-tag">@duration phút</span>
+        @if (Model.CanBook)
+        {
+            <button type="button" class="btn btn-primary btn-sm" data-book-slot
+                    data-doctor-id="@s.DoctorId" data-shift-id="@s.ShiftId"
+                    data-doctor-name="@s.DoctorName" data-doctor-title="@s.DoctorTitle"
+                    data-room="@s.ClinicRoom" data-day-label="Ngày @dayLabel"
+                    data-start-hm="@startHm" data-end-hm="@endHm"
+                    data-start-iso="@s.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv)"
+                    data-end-iso="@s.End.ToString("yyyy-MM-ddTHH:mm:ss", inv)"
+                    data-preferred-iso="@Model.PreferredIso" data-score="@s.MatchScore" data-reason="@s.Reason">
+                Đặt lịch ngay
+            </button>
+        }
+        else if (!Model.IsAuthenticated)
+        {
+            <a href="@Model.LoginUrl" class="btn btn-outline btn-sm" data-save-pending-slot
+               data-doctor-id="@s.DoctorId" data-shift-id="@s.ShiftId"
+               data-doctor-name="@s.DoctorName" data-doctor-title="@s.DoctorTitle"
+               data-room="@s.ClinicRoom" data-day-label="Ngày @dayLabel"
+               data-start-hm="@startHm" data-end-hm="@endHm"
+               data-start-iso="@s.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv)"
+               data-end-iso="@s.End.ToString("yyyy-MM-ddTHH:mm:ss", inv)"
+               data-preferred-iso="@Model.PreferredIso" data-score="@s.MatchScore" data-reason="@s.Reason">Đăng nhập để đặt</a>
+        }
+        else
+        {
+            <span class="status-badge status-muted">Chỉ xem (Bác sĩ)</span>
+        }
+    </div>
+</li>

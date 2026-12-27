@@ -1,0 +1,366 @@
+@model SchedulePage
+@{
+    ViewData["Title"] = "Tìm & Đặt giờ khám thông minh";
+    ViewData["RealtimePage"] = "home";
+    var inv = CultureInfo.InvariantCulture;
+    const int initialVisible = 6;
+    string[] dowLabels = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+    string[] quickTimes = ["08:00", "09:00", "10:00", "13:30", "14:30", "15:30"];
+    var loginBase = Url.Action("Login", "Account", new { returnUrl = Model.CurrentReturnUrl });
+    var preferredIso = DateOnly.TryParseExact(Model.Day, "yyyy-MM-dd", inv, DateTimeStyles.None, out var dParsed)
+        && TimeOnly.TryParseExact(Model.PreferredTime, "HH:mm", inv, DateTimeStyles.None, out var tParsed)
+        ? dParsed.ToDateTime(tParsed).ToString("yyyy-MM-ddTHH:mm:ss", inv)
+        : "";
+    var activeSpec = Model.Specialties.FirstOrDefault(s => s.Id == Model.SpecialtyId);
+    var parsedDayOk = DateOnly.TryParseExact(Model.Day, "yyyy-MM-dd", inv, DateTimeStyles.None, out var selDayVal);
+}
+
+<section class="portal-header-bar neural-banner glow-rim animate-fade-up">
+    <canvas class="neural-canvas" data-neural-canvas aria-hidden="true"></canvas>
+    <div class="portal-header-main">
+        <div>
+            <span class="page-eyebrow"><span class="pulse-dot"></span>Đặt lịch khám trực tuyến · Cập nhật tức thì</span>
+            <h1>Tìm &amp; đặt khung giờ khám tối ưu tức thì</h1>
+            <p class="subtitle">Chọn chuyên khoa, xem giờ trống thực tế của bác sĩ và nhận phiếu hẹn QR ngay sau khi đặt.</p>
+        </div>
+        <div class="portal-hero-metrics" aria-label="Thống kê lịch khám hiện có">
+            <div class="hero-metric-pill">
+                <strong data-count-to="@Model.Slots.Count">@Model.Slots.Count</strong>
+                <span>Khung trống ngày chọn</span>
+            </div>
+            <div class="hero-metric-pill">
+                <strong data-count-to="@Model.Specialties.Count">@Model.Specialties.Count</strong>
+                <span>Chuyên khoa</span>
+            </div>
+            <div class="hero-metric-pill">
+                <strong data-count-to="@Model.Doctors.Count">@Model.Doctors.Count</strong>
+                <span>Bác sĩ hoạt động</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="portal-step-row">
+        <ol class="step-tracker" aria-label="Quy trình đặt lịch 3 bước">
+            <li class="step-item is-done"><span class="step-num">1</span><span>Chọn khoa &amp; ngày</span></li>
+            <li class="step-sep" aria-hidden="true">→</li>
+            <li class="step-item is-active"><span class="step-num">2</span><span>Chọn khung giờ phù hợp</span></li>
+            <li class="step-sep" aria-hidden="true">→</li>
+            <li class="step-item"><span class="step-num">3</span><span>Xác nhận &amp; nhận mã QR</span></li>
+        </ol>
+        <a asp-controller="Queue" asp-action="Board" class="btn btn-sm" style="background:rgba(34,211,238,0.16);color:#67e8f9;border:1px solid rgba(34,211,238,0.34);">
+            Bảng gọi số phòng chờ trực tiếp ↗
+        </a>
+    </div>
+
+    @if (Model.SpecialtySummaries.Count > 0)
+    {
+        <div class="specialty-bar" role="group" aria-label="Chọn nhanh chuyên khoa">
+            @foreach (var sp in Model.SpecialtySummaries)
+            {
+                bool active = sp.Id == Model.SpecialtyId;
+                <button type="button" class="spec-chip @(active ? "active" : "")" data-pick-specialty="@sp.Id">
+                    <span class="spec-chip-name">@sp.Name</span>
+                    <span class="spec-chip-meta">@(sp.FreeSlotsCount > 0 ? $"{sp.FreeSlotsCount} chỗ" : "Hết chỗ")</span>
+                </button>
+            }
+        </div>
+    }
+</section>
+
+<div class="schedule-layout">
+    <aside class="surface-card filter-sidebar animate-fade-up" id="bo-loc" aria-labelledby="filter-title">
+        <div class="card-head">
+            <h2 id="filter-title">Bộ lọc tìm kiếm</h2>
+            <a asp-controller="PublicPortal" asp-action="Doctors" class="btn-link-sm">Xem bác sĩ →</a>
+        </div>
+        <form method="get" action="@Url.Content("~/")" id="schedule-search-form" class="stack-form" data-scan-target="#ket-qua">
+            <div class="field">
+                <label for="specialtyId">Chuyên khoa</label>
+                <select name="specialtyId" id="specialtyId" required>
+                    <option value="">Chọn chuyên khoa</option>
+                    @foreach (var s in Model.Specialties)
+                    {
+                        <option value="@s.Id" selected="@(s.Id == Model.SpecialtyId)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="doctorId">Bác sĩ <small>Tùy chọn</small></label>
+                <select name="doctorId" id="doctorId">
+                    <option value="">Tất cả bác sĩ trong khoa</option>
+                    @foreach (var s in Model.Specialties)
+                    {
+                        <optgroup label="@s.Name" data-specialty="@s.Id">
+                            @foreach (var d in Model.Doctors.Where(d => d.SpecialtyId == s.Id))
+                            {
+                                <option value="@d.Id" selected="@(d.Id == Model.DoctorId)">@d.Name (@d.ClinicRoom)</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="day">Ngày khám</label>
+                <input type="date" name="day" id="day" value="@Model.Day" required />
+            </div>
+            <div class="field">
+                <label>Buổi khám</label>
+                <input type="hidden" name="session" id="session-input" value="@Model.Session" />
+                <div class="segmented-control" role="group" aria-label="Chọn buổi khám">
+                    <button type="button" class="seg-btn @(Model.Session == DaySession.All ? "active" : "")" data-pick-session="All">Cả ngày</button>
+                    <button type="button" class="seg-btn @(Model.Session == DaySession.Morning ? "active" : "")" data-pick-session="Morning">Sáng</button>
+                    <button type="button" class="seg-btn @(Model.Session == DaySession.Afternoon ? "active" : "")" data-pick-session="Afternoon">Chiều</button>
+                </div>
+            </div>
+            <div class="field">
+                <label for="preferredTime">Giờ ưu tiên</label>
+                <input type="time" name="preferredTime" id="preferredTime" value="@Model.PreferredTime" required />
+                <div class="time-chips" aria-label="Chọn nhanh khung giờ">
+                    @foreach (var qt in quickTimes)
+                    {
+                        <button type="button" class="time-chip @(Model.PreferredTime == qt ? "active" : "")" data-pick-time="@qt">@qt</button>
+                    }
+                </div>
+            </div>
+            <div class="field">
+                <label>Ưu tiên sắp xếp khung giờ</label>
+                <input type="hidden" name="mode" id="mode-input" value="@Model.Mode" />
+                <div class="mode-grid" role="group" aria-label="Ưu tiên sắp xếp khung giờ">
+                    <button type="button" class="mode-btn @(Model.Mode == SchedulingMode.Balanced ? "active" : "")" data-pick-mode="Balanced">
+                        <strong>Gợi ý tốt nhất</strong><small>Hài hòa giờ &amp; ít chờ</small>
+                    </button>
+                    <button type="button" class="mode-btn @(Model.Mode == SchedulingMode.ClosestTime ? "active" : "")" data-pick-mode="ClosestTime">
+                        <strong>Đúng giờ nhất</strong><small>Sát khung giờ đã chọn</small>
+                    </button>
+                    <button type="button" class="mode-btn @(Model.Mode == SchedulingMode.LeastBusy ? "active" : "")" data-pick-mode="LeastBusy">
+                        <strong>Ít phải chờ</strong><small>Bác sĩ còn nhiều chỗ</small>
+                    </button>
+                    <button type="button" class="mode-btn @(Model.Mode == SchedulingMode.Earliest ? "active" : "")" data-pick-mode="Earliest">
+                        <strong>Khám sớm nhất</strong><small>Xếp từ đầu ngày</small>
+                    </button>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg btn-block" data-loading-text="Đang tìm khung giờ...">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Tìm khung giờ khám
+            </button>
+        </form>
+    </aside>
+
+    <div>
+        @if (Model.DayStrip.Count > 0)
+        {
+            <div class="date-strip animate-fade-up" role="group" aria-label="Chọn nhanh ngày khám trong 7 ngày tới">
+                @foreach (var badge in Model.DayStrip)
+                {
+                    var iso = badge.Day.ToString("yyyy-MM-dd", inv);
+                    bool isSelected = string.Equals(iso, Model.Day, StringComparison.Ordinal);
+                    <button type="button"
+                            class="date-chip @(isSelected ? "active" : "") @(badge.FreeSlotsCount == 0 ? "soldout" : "")"
+                            data-pick-day="@iso">
+                        <span class="dow">@(badge.Day == Model.Today ? "Hôm nay" : dowLabels[(int)badge.Day.DayOfWeek])</span>
+                        <span class="dom">@badge.Day.ToString("dd/MM", inv)</span>
+                        <span class="slot-pill">@(badge.FreeSlotsCount > 0 ? $"{badge.FreeSlotsCount} chỗ" : "Hết chỗ")</span>
+                    </button>
+                }
+            </div>
+        }
+
+        <div class="live-sync-banner" id="live-sync-banner" role="status">
+            <span data-sync-msg>Lịch khám vừa có cập nhật mới nhất.</span>
+            <button type="button" class="btn btn-sm btn-success" onclick="window.location.reload()">Cập nhật ngay</button>
+        </div>
+
+        <section id="ket-qua" class="scan-zone" aria-labelledby="results-title">
+            <div class="results-header">
+                <div>
+                    <h2 id="results-title">Khung giờ khám phù hợp</h2>
+                    @if (Model.Errors.Count == 0 && activeSpec is not null && parsedDayOk)
+                    {
+                        var sessLabel = Model.Session == DaySession.Morning ? "Buổi sáng" : Model.Session == DaySession.Afternoon ? "Buổi chiều" : "Cả ngày";
+                        var modeLabel = Model.Mode switch
+                        {
+                            SchedulingMode.ClosestTime => "Đúng giờ nhất",
+                            SchedulingMode.LeastBusy => "Ít phải chờ",
+                            SchedulingMode.Earliest => "Khám sớm nhất",
+                            _ => "Gợi ý tốt nhất"
+                        };
+                        <p class="results-summary">@activeSpec.Name · Ngày @selDayVal.ToString("dd/MM/yyyy", inv) · @sessLabel · Ưu tiên @Model.PreferredTime · Sắp xếp: <strong>@modeLabel</strong></p>
+                    }
+                </div>
+                @if (Model.Errors.Count == 0)
+                {
+                    <span id="live-slot-count" class="pill @(Model.Slots.Count > 0 ? "pill-teal" : "pill-sky")">
+                        @Model.Slots.Count khung giờ khả dụng
+                    </span>
+                }
+            </div>
+
+            @if (Model.Errors.Count > 0)
+            {
+                <div class="alert alert-danger" role="alert">
+                    <div>
+                        <strong>Cần kiểm tra tiêu chí tìm kiếm</strong>
+                        <ul style="margin:6px 0 0 18px;padding:0;">
+                            @foreach (var err in Model.Errors)
+                            {
+                                <li><a href="#@err.Key" style="color:inherit;text-decoration:underline;">@err.Value</a></li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            }
+            else if (Model.Slots.Count == 0)
+            {
+                <div class="empty-hero" style="margin-top:6px;">
+                    <div class="empty-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    </div>
+                    <h3>Chưa có khung giờ trống khớp tiêu chí này</h3>
+                    <p>Tất cả khung giờ trong ngày hoặc buổi bạn chọn hiện đã kín lịch. Bạn có thể đăng ký nhận thông báo khi có chỗ trống hoặc chọn khung giờ gần nhất bên dưới.</p>
+                    @if (Model.IsPatient && parsedDayOk)
+                    {
+                        <form asp-controller="Appointments" asp-action="JoinWaitlist" method="post" class="empty-actions">
+                            <input type="hidden" name="specialtyId" value="@Model.SpecialtyId" />
+                            <input type="hidden" name="doctorId" value="@Model.DoctorId" />
+                            <input type="hidden" name="targetDay" value="@selDayVal.ToString("yyyy-MM-dd", inv)" />
+                            <input type="hidden" name="preferredSession" value="@Model.Session" />
+                            <input type="hidden" name="returnUrl" value="@Model.CurrentReturnUrl" />
+                            <button type="submit" class="btn btn-primary">🔔 Nhận thông báo ngay khi có chỗ trống</button>
+                        </form>
+                    }
+                    else if (!Model.IsAuthenticated)
+                    {
+                        <div class="empty-actions">
+                            <a href="@loginBase" class="btn btn-outline">Đăng nhập để nhận thông báo khi có chỗ trống</a>
+                        </div>
+                    }
+                </div>
+
+                @if (Model.UsedFallback && Model.FallbackSlots.Count > 0)
+                {
+                    <div class="fallback-panel animate-fade-up">
+                        <h3>Khung giờ trống gần nhất trong những ngày tới</h3>
+                        <p>Dưới đây là các khung giờ còn trống gần nhất trong 7 ngày tới phù hợp với chuyên khoa bạn đã chọn:</p>
+                        <ol class="slot-list">
+                            @for (int i = 0; i < Model.FallbackSlots.Count; i++)
+                            {
+                                var fSlot = Model.FallbackSlots[i];
+                                var fPref = DateOnly.FromDateTime(fSlot.Start)
+                                    .ToDateTime(TimeOnly.ParseExact(Model.PreferredTime, "HH:mm", inv))
+                                    .ToString("yyyy-MM-ddTHH:mm:ss", inv);
+                                @await Html.PartialAsync("_Slot", new RankedSlot(i + 1, fSlot, true, Model.IsAuthenticated, Model.CanBook, loginBase, fPref))
+                            }
+                        </ol>
+                    </div>
+                }
+            }
+            else
+            {
+                <ol class="slot-list" aria-label="Danh sách khung giờ theo thứ tự gợi ý">
+                    @for (int i = 0; i < Math.Min(initialVisible, Model.Slots.Count); i++)
+                    {
+                        @await Html.PartialAsync("_Slot", new RankedSlot(i + 1, Model.Slots[i], false, Model.IsAuthenticated, Model.CanBook, loginBase, preferredIso))
+                    }
+                </ol>
+
+                @if (Model.Slots.Count > initialVisible)
+                {
+                    <details class="more-slots-details">
+                        <summary>
+                            <span class="closed-label">Xem thêm @(Model.Slots.Count - initialVisible) khung giờ khác trong ngày</span>
+                            <span class="open-label">Thu gọn danh sách khung giờ</span>
+                        </summary>
+                        <ol class="slot-list" start="@(initialVisible + 1)">
+                            @for (int i = initialVisible; i < Model.Slots.Count; i++)
+                            {
+                                @await Html.PartialAsync("_Slot", new RankedSlot(i + 1, Model.Slots[i], false, Model.IsAuthenticated, Model.CanBook, loginBase, preferredIso))
+                            }
+                        </ol>
+                    </details>
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@if (Model.CanBook)
+{
+    <div class="overlay-backdrop" id="booking-drawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="drawer-heading">
+        <div class="drawer-panel">
+            <div class="drawer-head">
+                <h3 id="drawer-heading">Bước 3 · Xác nhận đặt lịch</h3>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Đóng">×</button>
+            </div>
+            <div class="slot-summary-box">
+                <div class="pill pill-teal" id="drawer-day-label">Ngày khám</div>
+                <div class="big-time" id="drawer-time-range" style="margin-top:8px;">09:00 – 09:30</div>
+                <div class="sub"><strong id="drawer-doctor-name">Bác sĩ</strong></div>
+                <div class="sub" id="drawer-doctor-sub"></div>
+                <div class="sub" id="drawer-reason-text" style="margin-top:8px;font-style:italic;"></div>
+            </div>
+            <form asp-controller="Appointments" asp-action="Book" method="post" class="stack-form">
+                <input type="hidden" name="doctorId" id="book-doctor-id" />
+                <input type="hidden" name="shiftId" id="book-shift-id" />
+                <input type="hidden" name="startIso" id="book-start" />
+                <input type="hidden" name="endIso" id="book-end" />
+                <input type="hidden" name="preferredIso" id="book-preferred" />
+                <input type="hidden" name="matchScore" id="book-score" />
+                <input type="hidden" name="returnUrl" value="@Model.CurrentReturnUrl" />
+
+                @if (Model.CanBookForAnyPatient)
+                {
+                    <div class="field">
+                        <label for="patient-quick-filter">Tìm nhanh bệnh nhân đặt hộ *</label>
+                        <input type="text" id="patient-quick-filter" placeholder="Gõ tên hoặc số điện thoại để lọc..." autocomplete="off" />
+                        <select name="patientId" id="patientId" required size="5" class="searchable-select">
+                            @foreach (var p in Model.PatientsForAdmin)
+                            {
+                                <option value="@p.Id">@p.Name — @p.Phone</option>
+                            }
+                        </select>
+                    </div>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="autoConfirm" value="true" checked />
+                        <span>Xác nhận lịch ngay</span>
+                    </label>
+                }
+                else if (Model.IsPatient && Model.BookablePatients.Count > 1)
+                {
+                    <div class="field">
+                        <label for="patient-family-select">Đặt lịch khám cho ai?</label>
+                        <select name="patientId" id="patient-family-select">
+                            @foreach (var opt in Model.BookablePatients)
+                            {
+                                <option value="@opt.PatientId" selected="@(Model.PreselectedPatientId == opt.PatientId)">@opt.Label</option>
+                            }
+                        </select>
+                        <small style="color:var(--muted);">Quản lý danh sách gia đình tại <a asp-controller="Account" asp-action="Family" style="color:var(--primary);font-weight:650;">Hồ sơ người thân</a>.</small>
+                    </div>
+                }
+                else if (Model.IsPatient)
+                {
+                    <div style="font-size:12.5px;color:var(--muted);">
+                        Đặt hộ con nhỏ hoặc bố mẹ? <a asp-controller="Account" asp-action="Family" style="color:var(--primary);font-weight:650;">Thêm hồ sơ người thân →</a>
+                    </div>
+                }
+
+                <div class="field">
+                    <label for="book-reason">Ghi chú khi đi khám <small>Tùy chọn</small></label>
+                    <textarea name="reason" id="book-reason" rows="3" placeholder="Ví dụ: Khám sức khỏe định kỳ, tái khám theo hẹn..."></textarea>
+                </div>
+
+                <div class="alert alert-info" style="margin-bottom:4px;font-size:12.5px;">
+                    <span>Hệ thống tự động giữ chỗ để không trùng lịch. Sau khi xác nhận, bạn sẽ nhận ngay <strong>Phiếu hẹn mã QR</strong>.</span>
+                </div>
+
+                <div class="form-actions-end" style="margin-top:auto;">
+                    <button type="button" class="btn btn-ghost" data-close-overlay>Hủy</button>
+                    <button type="submit" class="btn btn-primary btn-lg" data-loading-text="Đang giữ khung giờ...">
+                        Xác nhận đặt lịch
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
