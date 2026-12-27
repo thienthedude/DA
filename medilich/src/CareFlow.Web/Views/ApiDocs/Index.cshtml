@@ -1,0 +1,96 @@
+@{
+    ViewData["Title"] = "REST API v1 & SignalR Explorer";
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">OpenAPI 3.0.3 · SignalR WebSocket</span>
+        <h1>CareFlow Backend API Explorer</h1>
+        <p class="subtitle">Toàn bộ REST API <code>/api/v1/*</code> dùng chung tầng <code>CareFlow.Application</code> với giao diện Website và đẩy sự kiện thời gian thực qua <code>/hubs/schedule</code>.</p>
+    </div>
+    <a href="/openapi/v1.json" target="_blank" class="btn btn-primary">Tải đặc tả OpenAPI JSON ↗</a>
+</div>
+
+<div class="surface-card animate-fade-up" style="margin-bottom:20px;">
+    <div class="card-head">
+        <h2>Thử trực tiếp endpoint runtime</h2>
+        <span class="pill pill-teal">Dữ liệu thật trực tiếp từ DB</span>
+    </div>
+
+    <div class="api-endpoint-card">
+        <div class="form-row-between">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="api-method method-get">GET</span>
+                <code>/api/v1/time</code>
+                <span style="color:var(--muted);font-size:13.5px;">Đồng hồ máy chủ chuẩn Việt Nam (UTC+7)</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="tryEndpoint('/api/v1/time', 'out-time')">Chạy thử</button>
+        </div>
+        <pre class="api-output" id="out-time" hidden></pre>
+    </div>
+
+    <div class="api-endpoint-card">
+        <div class="form-row-between">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="api-method method-get">GET</span>
+                <code>/api/v1/schedule/slots?specialtyId=1&amp;preferredTime=09:00</code>
+                <span style="color:var(--muted);font-size:13.5px;">Đề xuất &amp; xếp hạng khung giờ thông minh (0–100 điểm)</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="tryEndpoint('/api/v1/schedule/slots?specialtyId=1&preferredTime=09:00', 'out-slots')">Chạy thử</button>
+        </div>
+        <pre class="api-output" id="out-slots" hidden></pre>
+    </div>
+
+    <div class="api-endpoint-card">
+        <div class="form-row-between">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="api-method method-get">GET</span>
+                <code>/api/v1/analytics/dashboard</code>
+                <span style="color:var(--muted);font-size:13.5px;">Số liệu thống kê runtime (yêu cầu vai trò Admin)</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="tryEndpoint('/api/v1/analytics/dashboard', 'out-analytics')">Chạy thử</button>
+        </div>
+        <pre class="api-output" id="out-analytics" hidden></pre>
+    </div>
+
+    <div class="api-endpoint-card">
+        <div class="form-row-between">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="api-method method-get">GET</span>
+                <code>/api/v1/audit/recent</code>
+                <span style="color:var(--muted);font-size:13.5px;">Nhật ký hoạt động thời gian thực (yêu cầu vai trò Admin)</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="tryEndpoint('/api/v1/audit/recent?take=10', 'out-audit')">Chạy thử</button>
+        </div>
+        <pre class="api-output" id="out-audit" hidden></pre>
+    </div>
+
+    <div class="api-endpoint-card">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="api-method method-post">POST</span><code>/api/v1/bookings</code>
+            <span class="api-method method-put">PUT</span><code>/api/v1/bookings/{id}/reschedule</code>
+            <span class="api-method method-post">POST</span><code>/api/v1/bookings/{id}/confirm</code>
+            <span class="api-method method-post">POST</span><code>/api/v1/bookings/{id}/cancel</code>
+        </div>
+        <p style="font-size:13.5px;color:var(--muted);">Các endpoint ghi dữ liệu hỗ trợ khóa chống trùng giao dịch (<code>BR-05</code>) + <code>ConcurrencyStamp</code> (trả chuẩn HTTP <code>409 Conflict</code> khi có tranh chấp đồng thời) và tự động phát sự kiện SignalR <code>ScheduleChanged</code> tới mọi client đang kết nối.</p>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        async function tryEndpoint(url, targetId) {
+            const box = document.getElementById(targetId);
+            box.hidden = false;
+            box.textContent = "Đang gọi " + url + " ...";
+            try {
+                const res = await fetch(url, { cache: "no-store" });
+                const text = await res.text();
+                let formatted = text;
+                try { formatted = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+                box.textContent = `HTTP ${res.status}\n` + formatted;
+            } catch (e) {
+                box.textContent = "Lỗi kết nối: " + e.message;
+            }
+        }
+    </script>
+}
