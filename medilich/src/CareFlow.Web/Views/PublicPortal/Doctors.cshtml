@@ -1,0 +1,87 @@
+@model PublicDoctorsViewModel
+@{
+    ViewData["Title"] = "Đội ngũ bác sĩ";
+    var inv = CultureInfo.InvariantCulture;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Đội ngũ chuyên môn · Lịch khám cập nhật tức thì</span>
+        <h1>Đội ngũ bác sĩ CareFlow</h1>
+        <p class="subtitle">Xem chuyên khoa, phòng khám và số khung giờ còn trống trong 7 ngày tới trước khi đặt lịch.</p>
+    </div>
+    <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Tìm khung giờ ngay →</a>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Doctors" class="toolbar-filters">
+        <div class="field" style="min-width:200px;">
+            <label for="dir-spec">Chuyên khoa</label>
+            <select id="dir-spec" name="specialtyId" onchange="this.form.submit()">
+                <option value="">Tất cả chuyên khoa</option>
+                @foreach (var s in Model.Specialties)
+                {
+                    <option value="@s.Id" selected="@(s.Id == Model.SelectedSpecialtyId)">@s.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="flex:1;min-width:220px;">
+            <label for="dir-q">Tìm theo tên, học vị hoặc phòng khám</label>
+            <input id="dir-q" type="text" name="q" value="@Model.Query" placeholder="Nhập tên bác sĩ, chuyên khoa hoặc phòng khám..." />
+        </div>
+        <button type="submit" class="btn btn-primary">Tìm bác sĩ</button>
+    </form>
+    <span class="toolbar-count">@Model.Doctors.Count bác sĩ</span>
+</div>
+
+@if (Model.Doctors.Count == 0)
+{
+    <section class="empty-hero animate-fade-up">
+        <h3>Không tìm thấy bác sĩ phù hợp</h3>
+        <p>Hãy thử chọn tất cả chuyên khoa hoặc xóa nội dung tìm kiếm để xem toàn bộ danh sách.</p>
+        <div class="empty-actions"><a asp-action="Doctors" class="btn btn-outline">Xem toàn bộ bác sĩ</a></div>
+    </section>
+}
+else
+{
+    <div class="doctor-card-grid animate-fade-up">
+        @foreach (var d in Model.Doctors)
+        {
+            var initials = string.Concat(d.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 0 && char.IsLetter(w[0])).TakeLast(2).Select(w => w[0]));
+            var bookDay = d.NextAvailableSlot.HasValue ? DateOnly.FromDateTime(d.NextAvailableSlot.Value).ToString("yyyy-MM-dd", inv) : "";
+            var bookTime = d.NextAvailableSlot.HasValue ? d.NextAvailableSlot.Value.ToString("HH:mm", inv) : "09:00";
+
+            <article class="doctor-dir-card">
+                <div class="doctor-dir-top">
+                    <span class="doctor-dir-avatar">@initials</span>
+                    <div class="cell-stack" style="flex:1;">
+                        <strong style="font-size:16px;">@d.Name</strong>
+                        <span class="cell-sub">@d.Title · @d.YearsExperience năm kinh nghiệm</span>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                            <span class="pill pill-teal">@d.SpecialtyName</span>
+                            <span class="pill pill-neutral">Phòng @d.ClinicRoom</span>
+                        </div>
+                    </div>
+                </div>
+                <p class="doctor-dir-bio">@(string.IsNullOrWhiteSpace(d.Bio) ? "Bác sĩ khám ngoại trú theo lịch hẹn tại phòng khám CareFlow." : d.Bio)</p>
+                <div class="doctor-dir-foot">
+                    <div class="cell-stack">
+                        @if (d.FreeSlotsNext7Days > 0 && d.NextAvailableSlot.HasValue)
+                        {
+                            <span class="cell-primary" style="color:var(--emerald);">Còn @d.FreeSlotsNext7Days khung trống (7 ngày)</span>
+                            <span class="cell-sub">Sớm nhất: @d.NextAvailableSlot.Value.ToString("HH:mm dd/MM/yyyy", inv)</span>
+                        }
+                        else
+                        {
+                            <span class="cell-primary" style="color:var(--muted);">Tạm kín lịch 7 ngày tới</span>
+                            <span class="cell-sub">Có thể đăng ký nhận thông báo khi có chỗ trống</span>
+                        }
+                    </div>
+                    <a href="@Url.Action("Index", "Home", new { specialtyId = d.SpecialtyId, doctorId = d.Id, day = string.IsNullOrEmpty(bookDay) ? null : bookDay, preferredTime = bookTime })" class="btn btn-primary btn-sm">
+                        Đặt lịch với bác sĩ →
+                    </a>
+                </div>
+            </article>
+        }
+    </div>
+}

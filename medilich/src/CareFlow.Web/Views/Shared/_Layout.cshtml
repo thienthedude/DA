@@ -1,0 +1,611 @@
+@inject TimeProvider Clock
+@{
+    var ctrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var act = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var utcNow = Clock.GetUtcNow();
+    var vnNow = BookingPolicy.ToVietnamNow(utcNow);
+    var realtimePage = ViewData["RealtimePage"]?.ToString() ?? "";
+    bool isAuth = User.Identity?.IsAuthenticated == true;
+    bool isAdmin = User.IsInRole("Admin");
+    bool isReceptionist = User.IsInRole("Receptionist");
+    bool isDoctor = User.IsInRole("Doctor");
+    bool isPatient = User.IsInRole("Patient");
+    bool hideShell = ViewData["HideWorkspaceShell"] is true;
+    bool showAssistant = isAuth && isPatient && !string.Equals(ctrl, "Queue", StringComparison.OrdinalIgnoreCase);
+
+    bool inAdminArea = !hideShell && isAdmin && (string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(ctrl, "ApiDocs", StringComparison.OrdinalIgnoreCase) || (string.Equals(ctrl, "Queue", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "CheckIn", StringComparison.OrdinalIgnoreCase)));
+    bool inReceptionArea = !hideShell && isReceptionist && ((string.Equals(ctrl, "Queue", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "CheckIn", StringComparison.OrdinalIgnoreCase)) || (string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) && (string.Equals(act, "Appointments", StringComparison.OrdinalIgnoreCase) || string.Equals(act, "Patients", StringComparison.OrdinalIgnoreCase))) || (string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Profile", StringComparison.OrdinalIgnoreCase)));
+    bool inDoctorArea = !hideShell && isDoctor && (string.Equals(ctrl, "Doctor", StringComparison.OrdinalIgnoreCase) || (string.Equals(ctrl, "Queue", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "CheckIn", StringComparison.OrdinalIgnoreCase)) || (string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Profile", StringComparison.OrdinalIgnoreCase)));
+    bool inPatientArea = !hideShell && isPatient && (string.Equals(ctrl, "Appointments", StringComparison.OrdinalIgnoreCase) || (string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase) && (string.Equals(act, "Profile", StringComparison.OrdinalIgnoreCase) || string.Equals(act, "Family", StringComparison.OrdinalIgnoreCase))));
+
+    string NavClass(string c, string? a = null) =>
+        string.Equals(ctrl, c, StringComparison.OrdinalIgnoreCase) &&
+        (a is null || string.Equals(act, a, StringComparison.OrdinalIgnoreCase))
+            ? "nav-link active"
+            : "nav-link";
+
+    string SideClass(string c, string a) =>
+        string.Equals(ctrl, c, StringComparison.OrdinalIgnoreCase) && string.Equals(act, a, StringComparison.OrdinalIgnoreCase)
+            ? "side-link active"
+            : "side-link";
+}
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050a18" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CareFlow" />
+    <link rel="icon" type="image/svg+xml" href="~/icons/careflow-icon.svg" />
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" />
+    <title>@ViewData["Title"] · CareFlow</title>
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem("careflow-theme");
+                if (t === "light" || t === "dark") {
+                    document.documentElement.setAttribute("data-theme", t);
+                } else {
+                    document.documentElement.setAttribute("data-theme", "dark");
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="~/css/careflow.css" asp-append-version="true" />
+</head>
+<body data-server-utc-ms="@utcNow.ToUnixTimeMilliseconds()" data-realtime-page="@realtimePage" data-is-auth="@(isAuth ? "1" : "0")">
+    <div class="page-progress-bar no-print" id="page-progress-bar" aria-hidden="true"></div>
+    <a class="skip-link" href="#main-content">Đi tới nội dung chính</a>
+
+    <header class="topbar no-print">
+        <div class="container topbar-inner">
+            <a class="brand" asp-controller="Home" asp-action="Index">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                </span>
+                <span class="brand-text">
+                    <strong>CareFlow</strong>
+                    <small>Đặt lịch khám trực tuyến</small>
+                </span>
+            </a>
+
+            <nav class="main-nav" aria-label="Điều hướng chính">
+                @if (isAdmin)
+                {
+                    <a class="@(inAdminArea ? "nav-link active" : "nav-link")" asp-controller="Admin" asp-action="Dashboard">Quản trị hệ thống</a>
+                    <a class="@NavClass("Home")" asp-controller="Home" asp-action="Index">Đặt lịch hộ</a>
+                    <a class="@NavClass("PublicPortal", "Doctors")" asp-controller="PublicPortal" asp-action="Doctors">Đội ngũ bác sĩ</a>
+                }
+                else if (isReceptionist)
+                {
+                    <a class="@NavClass("Queue", "CheckIn")" asp-controller="Queue" asp-action="CheckIn">Quầy tiếp đón</a>
+                    <a class="@NavClass("Queue", "Board")" asp-controller="Queue" asp-action="Board">Bảng gọi số</a>
+                    <a class="@NavClass("Home")" asp-controller="Home" asp-action="Index">Đặt lịch hộ</a>
+                    <a class="@NavClass("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments">Quản lý lịch hẹn</a>
+                }
+                else if (isDoctor)
+                {
+                    <a class="@NavClass("Doctor", "Schedule")" asp-controller="Doctor" asp-action="Schedule">Lịch khám</a>
+                    <a class="@NavClass("Doctor", "Shifts")" asp-controller="Doctor" asp-action="Shifts">Ca làm &amp; Nghỉ phép</a>
+                    <a class="@NavClass("Home")" asp-controller="Home" asp-action="Index">Xem lịch trống</a>
+                }
+                else
+                {
+                    <a class="@NavClass("Home")" asp-controller="Home" asp-action="Index">Tìm giờ khám</a>
+                    <a class="@NavClass("PublicPortal", "Doctors")" asp-controller="PublicPortal" asp-action="Doctors">Đội ngũ bác sĩ</a>
+                    <a class="@NavClass("PublicPortal", "Lookup")" asp-controller="PublicPortal" asp-action="Lookup">Tra cứu mã hẹn</a>
+                    @if (isPatient)
+                    {
+                        <a class="@NavClass("Appointments")" asp-controller="Appointments" asp-action="Index">Lịch hẹn của tôi</a>
+                    }
+                }
+            </nav>
+
+            <div class="topbar-actions">
+                @if (isAuth)
+                {
+                    <button type="button" class="cmd-trigger-btn" id="cmd-palette-trigger" title="Tìm kiếm nhanh (Ctrl+K)" aria-label="Tìm kiếm nhanh">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <span class="cmd-label">Tìm nhanh</span>
+                        <kbd>Ctrl K</kbd>
+                    </button>
+                }
+
+                <div class="live-clock-pill" id="realtime-status-pill" title="Cập nhật trực tiếp · Giờ Việt Nam">
+                    <span class="pulse-dot" id="realtime-dot"></span>
+                    <span class="clock-time" data-live-clock-hms>@vnNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                    <span class="clock-tz">Giờ VN</span>
+                </div>
+
+                @if (isAuth)
+                {
+                    <div class="notif-wrap" id="notif-wrap">
+                        <button type="button" class="icon-btn notif-btn" id="notif-bell-btn" aria-label="Thông báo" aria-expanded="false" title="Thông báo">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                            <span class="notif-badge" id="notif-unread-badge" hidden>0</span>
+                        </button>
+                        <div class="notif-popover" id="notif-popover" hidden role="region" aria-label="Danh sách thông báo">
+                            <div class="notif-head">
+                                <strong>Thông báo</strong>
+                                <button type="button" class="btn-link-sm" id="notif-mark-all">Đánh dấu đã đọc hết</button>
+                            </div>
+                            <div class="notif-list" id="notif-list">
+                                <div class="notif-empty">Đang tải thông báo...</div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <button type="button" class="icon-btn" id="theme-toggle" aria-label="Chuyển giao diện Sáng/Tối" title="Chuyển Sáng / Tối">
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
+
+                @if (isAuth)
+                {
+                    <a class="user-chip" asp-controller="Account" asp-action="Profile" title="@User.GetDisplayName() (@(isReceptionist ? "Lễ tân" : User.GetRoleLabel()))">
+                        <span class="user-avatar @(isAdmin ? "av-admin" : isReceptionist ? "av-receptionist" : isDoctor ? "av-doctor" : "av-patient")">
+                            @User.GetAvatarInitial()
+                        </span>
+                        <span class="user-meta">
+                            <strong>@User.GetDisplayName()</strong>
+                            <small>@(isReceptionist ? "Lễ tân" : User.GetRoleLabel())</small>
+                        </span>
+                    </a>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="inline-form">
+                        <button type="submit" class="icon-btn" title="Đăng xuất" aria-label="Đăng xuất">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <a class="btn btn-ghost btn-sm" asp-controller="Account" asp-action="Login">Đăng nhập</a>
+                    <a class="btn btn-primary btn-sm" asp-controller="Account" asp-action="Register">Đăng ký</a>
+                }
+
+                <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-toggle" aria-label="Mở menu" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <div class="mobile-drawer" id="mobile-nav" hidden>
+            <div class="container mobile-drawer-inner">
+                @if (isReceptionist)
+                {
+                    <a asp-controller="Queue" asp-action="CheckIn">Quầy tiếp đón</a>
+                    <a asp-controller="Queue" asp-action="Board">Bảng gọi số</a>
+                    <a asp-controller="Admin" asp-action="Appointments">Quản lý lịch hẹn</a>
+                    <a asp-controller="Admin" asp-action="Patients">Hồ sơ bệnh nhân</a>
+                    <a asp-controller="Home" asp-action="Index">Đặt lịch hộ</a>
+                    <a asp-controller="Account" asp-action="Profile">Hồ sơ cá nhân</a>
+                }
+                else
+                {
+                    <a asp-controller="Home" asp-action="Index">Tìm giờ khám</a>
+                    <a asp-controller="PublicPortal" asp-action="Doctors">Đội ngũ bác sĩ</a>
+                    <a asp-controller="PublicPortal" asp-action="Lookup">Tra cứu mã hẹn</a>
+                    @if (isPatient) { <a asp-controller="Appointments" asp-action="Index">Lịch hẹn của tôi</a><a asp-controller="Account" asp-action="Family">Hồ sơ người thân</a><a asp-controller="Appointments" asp-action="Waitlist">Hàng chờ thông minh</a> }
+                    @if (isDoctor) { <a asp-controller="Doctor" asp-action="Schedule">Lịch khám bác sĩ</a><a asp-controller="Queue" asp-action="CheckIn">Tiếp đón</a><a asp-controller="Doctor" asp-action="Shifts">Ca làm &amp; Nghỉ phép</a> }
+                    @if (isAdmin) { <a asp-controller="Admin" asp-action="Dashboard">Quản trị hệ thống</a><a asp-controller="Queue" asp-action="CheckIn">Tiếp đón</a><a asp-controller="Admin" asp-action="Outbox">Nhắc lịch tự động</a><a asp-controller="Admin" asp-action="SystemTools">Sao lưu &amp; Dữ liệu</a> }
+                    <a asp-controller="Queue" asp-action="Board">Bảng gọi số</a>
+                    @if (isAuth) { <a asp-controller="Account" asp-action="Profile">Hồ sơ cá nhân</a> }
+                    else { <a asp-controller="Account" asp-action="Login">Đăng nhập</a><a asp-controller="Account" asp-action="Register">Đăng ký</a> }
+                }
+            </div>
+        </div>
+    </header>
+
+    <div class="toast-stack no-print" id="toast-stack" aria-live="polite">
+        @if (TempData["ToastSuccess"] is string okMsg)
+        {
+            <div class="toast toast-success" role="status"><span class="toast-icon">✓</span><div class="toast-body">@okMsg</div><button type="button" class="toast-close" aria-label="Đóng">×</button><span class="toast-bar"></span></div>
+        }
+        @if (TempData["ToastError"] is string errMsg)
+        {
+            <div class="toast toast-danger" role="alert"><span class="toast-icon">!</span><div class="toast-body">@errMsg</div><button type="button" class="toast-close" aria-label="Đóng">×</button><span class="toast-bar"></span></div>
+        }
+        @if (TempData["ToastInfo"] is string infoMsg)
+        {
+            <div class="toast toast-info" role="status"><span class="toast-icon">i</span><div class="toast-body">@infoMsg</div><button type="button" class="toast-close" aria-label="Đóng">×</button><span class="toast-bar"></span></div>
+        }
+    </div>
+
+    <main id="main-content" class="container main-body">
+        @if (inAdminArea)
+        {
+            <div class="workspace-shell">
+                <aside class="workspace-sidebar no-print" aria-label="Điều hướng quản trị">
+                    <div class="side-group">
+                        <span class="side-heading">Vận hành</span>
+                        <a class="@SideClass("Admin", "Dashboard")" asp-controller="Admin" asp-action="Dashboard">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                            <span>Tổng quan</span>
+                        </a>
+                        <a class="@SideClass("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            <span>Lịch hẹn</span>
+                        </a>
+                        <a class="@SideClass("Queue", "CheckIn")" asp-controller="Queue" asp-action="CheckIn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg>
+                            <span>Tiếp đón</span>
+                        </a>
+                        <a class="side-link" asp-controller="Queue" asp-action="Board" target="_blank" rel="noopener">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                            <span>Bảng gọi số</span>
+                        </a>
+                        <a class="@SideClass("Admin", "Shifts")" asp-controller="Admin" asp-action="Shifts">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            <span>Ca làm &amp; Nghỉ</span>
+                        </a>
+                    </div>
+
+                    <div class="side-group">
+                        <span class="side-heading">Danh mục</span>
+                        <a class="@SideClass("Admin", "Specialties")" asp-controller="Admin" asp-action="Specialties">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                            <span>Chuyên khoa</span>
+                        </a>
+                        <a class="@SideClass("Admin", "Doctors")" asp-controller="Admin" asp-action="Doctors">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Bác sĩ</span>
+                        </a>
+                        <a class="@SideClass("Admin", "Patients")" asp-controller="Admin" asp-action="Patients">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            <span>Hồ sơ bệnh nhân</span>
+                        </a>
+                    </div>
+
+                    <div class="side-group">
+                        <span class="side-heading">Hệ thống</span>
+                        <a class="@SideClass("Admin", "Users")" asp-controller="Admin" asp-action="Users">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            <span>Tài khoản</span>
+                        </a>
+                        <a class="@SideClass("Admin", "Outbox")" asp-controller="Admin" asp-action="Outbox">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                            <span>Nhắc lịch tự động</span>
+                        </a>
+                        <a class="@SideClass("Admin", "SystemTools")" asp-controller="Admin" asp-action="SystemTools">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                            <span>Sao lưu &amp; Dữ liệu</span>
+                        </a>
+                        <a class="@SideClass("Admin", "AuditLogs")" asp-controller="Admin" asp-action="AuditLogs">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                            <span>Lịch sử thao tác</span>
+                        </a>
+                    </div>
+                    <div class="sidebar-telemetry">
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-status"><span class="pulse-dot"></span>Đang trực tuyến</span>
+                        </div>
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-meta">Giờ VN</span>
+                            <span class="sidebar-telemetry-meta" data-live-clock-hms>@vnNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                        </div>
+                    </div>
+                </aside>
+                <div class="workspace-content">
+                    <div class="live-sync-banner" id="workspace-sync-banner" role="status">
+                        <span data-sync-msg>Vừa có cập nhật dữ liệu mới.</span>
+                        <button type="button" class="btn btn-sm btn-success" onclick="window.location.reload()">Làm mới ngay</button>
+                    </div>
+                    @RenderBody()
+                </div>
+            </div>
+        }
+        else if (inReceptionArea)
+        {
+            <div class="workspace-shell">
+                <aside class="workspace-sidebar no-print" aria-label="Điều hướng quầy lễ tân">
+                    <div class="side-group">
+                        <span class="side-heading">Tiếp đón &amp; Điều phối</span>
+                        <a class="@SideClass("Queue", "CheckIn")" asp-controller="Queue" asp-action="CheckIn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg>
+                            <span>Tiếp đón &amp; Cấp số</span>
+                        </a>
+                        <a class="side-link" asp-controller="Queue" asp-action="Board" target="_blank" rel="noopener">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                            <span>Bảng gọi số</span>
+                        </a>
+                        <a class="@SideClass("Admin", "Appointments")" asp-controller="Admin" asp-action="Appointments">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            <span>Quản lý lịch hẹn</span>
+                        </a>
+                        <a class="side-link" asp-controller="Home" asp-action="Index">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                            <span>Đặt lịch hộ</span>
+                        </a>
+                    </div>
+
+                    <div class="side-group">
+                        <span class="side-heading">Hồ sơ khách hàng</span>
+                        <a class="@SideClass("Admin", "Patients")" asp-controller="Admin" asp-action="Patients">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            <span>Hồ sơ bệnh nhân</span>
+                        </a>
+                        <a class="@SideClass("Account", "Profile")" asp-controller="Account" asp-action="Profile">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Hồ sơ cá nhân</span>
+                        </a>
+                    </div>
+
+                    <div class="sidebar-telemetry">
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-status"><span class="pulse-dot"></span>Quầy trực tuyến</span>
+                        </div>
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-meta">Giờ VN</span>
+                            <span class="sidebar-telemetry-meta" data-live-clock-hms>@vnNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                        </div>
+                    </div>
+                </aside>
+                <div class="workspace-content">
+                    <div class="live-sync-banner" id="workspace-sync-banner" role="status">
+                        <span data-sync-msg>Danh sách tiếp đón vừa có cập nhật mới.</span>
+                        <button type="button" class="btn btn-sm btn-success" onclick="window.location.reload()">Làm mới ngay</button>
+                    </div>
+                    @RenderBody()
+                </div>
+            </div>
+        }
+        else if (inDoctorArea)
+        {
+            <div class="workspace-shell">
+                <aside class="workspace-sidebar no-print" aria-label="Không gian bác sĩ">
+                    <div class="side-group">
+                        <span class="side-heading">Không gian bác sĩ</span>
+                        <a class="@SideClass("Doctor", "Schedule")" asp-controller="Doctor" asp-action="Schedule">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            <span>Lịch khám theo ngày</span>
+                        </a>
+                        <a class="@SideClass("Queue", "CheckIn")" asp-controller="Queue" asp-action="CheckIn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg>
+                            <span>Tiếp đón</span>
+                        </a>
+                        <a class="side-link" asp-controller="Queue" asp-action="Board" target="_blank" rel="noopener">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                            <span>Bảng gọi số</span>
+                        </a>
+                        <a class="@SideClass("Doctor", "Shifts")" asp-controller="Doctor" asp-action="Shifts">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            <span>Ca làm &amp; Nghỉ phép</span>
+                        </a>
+                        <a class="@SideClass("Account", "Profile")" asp-controller="Account" asp-action="Profile">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Hồ sơ cá nhân</span>
+                        </a>
+                    </div>
+                    <div class="sidebar-telemetry">
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-status"><span class="pulse-dot"></span>Đang trực tuyến</span>
+                        </div>
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-meta">Giờ VN</span>
+                            <span class="sidebar-telemetry-meta" data-live-clock-hms>@vnNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                        </div>
+                    </div>
+                </aside>
+                <div class="workspace-content">
+                    <div class="live-sync-banner" id="workspace-sync-banner" role="status">
+                        <span data-sync-msg>Lịch khám vừa có cập nhật mới.</span>
+                        <button type="button" class="btn btn-sm btn-success" onclick="window.location.reload()">Làm mới ngay</button>
+                    </div>
+                    @RenderBody()
+                </div>
+            </div>
+        }
+        else if (inPatientArea)
+        {
+            <div class="workspace-shell">
+                <aside class="workspace-sidebar no-print" aria-label="Cổng bệnh nhân">
+                    <div class="side-group">
+                        <span class="side-heading">Cổng bệnh nhân</span>
+                        <a class="@SideClass("Appointments", "Index")" asp-controller="Appointments" asp-action="Index">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            <span>Lịch hẹn của tôi</span>
+                        </a>
+                        <a class="@SideClass("Account", "Family")" asp-controller="Account" asp-action="Family">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            <span>Hồ sơ người thân</span>
+                        </a>
+                        <a class="@SideClass("Appointments", "Waitlist")" asp-controller="Appointments" asp-action="Waitlist">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                            <span>Hàng chờ thông minh</span>
+                        </a>
+                        <a class="side-link" asp-controller="Home" asp-action="Index">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                            <span>Đặt lịch khám mới</span>
+                        </a>
+                        <a class="@SideClass("Account", "Profile")" asp-controller="Account" asp-action="Profile">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Hồ sơ cá nhân</span>
+                        </a>
+                    </div>
+                    <div class="sidebar-telemetry">
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-status"><span class="pulse-dot"></span>Đang trực tuyến</span>
+                        </div>
+                        <div class="sidebar-telemetry-row">
+                            <span class="sidebar-telemetry-meta">Giờ VN</span>
+                            <span class="sidebar-telemetry-meta" data-live-clock-hms>@vnNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                        </div>
+                    </div>
+                </aside>
+                <div class="workspace-content">
+                    <div class="live-sync-banner" id="workspace-sync-banner" role="status">
+                        <span data-sync-msg>Trạng thái lịch hẹn vừa được cập nhật.</span>
+                        <button type="button" class="btn btn-sm btn-success" onclick="window.location.reload()">Làm mới ngay</button>
+                    </div>
+                    @RenderBody()
+                </div>
+            </div>
+        }
+        else
+        {
+            @RenderBody()
+        }
+    </main>
+
+    @if (isAuth)
+    {
+        <div class="overlay-backdrop modal-center no-print" id="cmd-palette-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Tìm kiếm toàn cục">
+            <div class="cmd-panel">
+                <div class="cmd-input-row">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="cmd-search-input" placeholder="Tìm nhanh mã lịch CF-..., tên bệnh nhân, SĐT, bác sĩ hoặc trang..." autocomplete="off" />
+                    <kbd>Esc</kbd>
+                </div>
+                <div class="cmd-results" id="cmd-search-results">
+                    <div class="cmd-empty">Nhập từ khóa hoặc chọn nhanh trang phía dưới...</div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <footer class="site-footer no-print">
+        <div class="container footer-inner">
+            <div class="footer-brand">
+                <strong>CareFlow</strong>
+                <span>Đặt lịch khám trực tuyến &amp; Quản lý phòng khám</span>
+            </div>
+            <div class="footer-right">
+                <p class="footer-disclaimer">
+                    Hệ thống hỗ trợ đặt lịch &amp; quản lý phòng khám, không thay thế chẩn đoán y khoa. · Giờ VN: <strong data-live-clock-short>@vnNow.ToString("HH:mm:ss · dd/MM/yyyy", CultureInfo.InvariantCulture)</strong>
+                </p>
+                <div class="footer-links">
+                    <a asp-controller="PublicPortal" asp-action="Doctors">Đội ngũ bác sĩ</a>
+                    <span>·</span>
+                    <a asp-controller="PublicPortal" asp-action="Lookup">Tra cứu mã hẹn</a>
+                    <span>·</span>
+                    <a asp-controller="Queue" asp-action="Board">Bảng gọi số</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <nav class="mobile-bottom-nav no-print" aria-label="Điều hướng nhanh di động">
+        @if (isAdmin)
+        {
+            <a class="mbn-item @(string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Dashboard", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Admin" asp-action="Dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+                <span>Tổng quan</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Appointments", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Admin" asp-action="Appointments">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Lịch hẹn</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Patients", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Admin" asp-action="Patients">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                <span>Bệnh nhân</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Home", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Home" asp-action="Index">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span>Đặt hộ</span>
+            </a>
+        }
+        else if (isReceptionist)
+        {
+            <a class="mbn-item @(string.Equals(ctrl, "Queue", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "CheckIn", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Queue" asp-action="CheckIn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg>
+                <span>Tiếp đón</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Appointments", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Admin" asp-action="Appointments">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Lịch hẹn</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Admin", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Patients", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Admin" asp-action="Patients">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                <span>Bệnh nhân</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Home", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Home" asp-action="Index">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span>Đặt hộ</span>
+            </a>
+        }
+        else if (isDoctor)
+        {
+            <a class="mbn-item @(string.Equals(ctrl, "Doctor", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Schedule", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Doctor" asp-action="Schedule">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Lịch khám</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Doctor", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Shifts", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Doctor" asp-action="Shifts">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Ca &amp; Nghỉ</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Home", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Home" asp-action="Index">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Lịch trống</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Account" asp-action="Profile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>Hồ sơ</span>
+            </a>
+        }
+        else if (isPatient)
+        {
+            <a class="mbn-item @(string.Equals(ctrl, "Home", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Home" asp-action="Index">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Đặt lịch</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Appointments", StringComparison.OrdinalIgnoreCase) && !string.Equals(act, "Waitlist", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Appointments" asp-action="Index">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Lịch hẹn</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Appointments", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Waitlist", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Appointments" asp-action="Waitlist">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span>Hàng chờ</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Account" asp-action="Profile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>Hồ sơ</span>
+            </a>
+        }
+        else
+        {
+            <a class="mbn-item @(string.Equals(ctrl, "Home", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Home" asp-action="Index">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Tìm giờ</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "PublicPortal", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Doctors", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="PublicPortal" asp-action="Doctors">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <span>Bác sĩ</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "PublicPortal", StringComparison.OrdinalIgnoreCase) && string.Equals(act, "Lookup", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="PublicPortal" asp-action="Lookup">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2z"/></svg>
+                <span>Tra cứu</span>
+            </a>
+            <a class="mbn-item @(string.Equals(ctrl, "Account", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="Account" asp-action="Login">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+                <span>Đăng nhập</span>
+            </a>
+        }
+    </nav>
+
+    @if (showAssistant)
+    {
+        @await Html.PartialAsync("_AssistantWidget")
+    }
+
+    <script src="~/js/careflow-qr.js" asp-append-version="true" defer></script>
+    <script src="~/js/careflow-ui.js" asp-append-version="true" defer></script>
+    <script src="~/js/careflow-neural.js" asp-append-version="true" defer></script>
+    @if (isAuth)
+    {
+        <script src="~/js/careflow-realtime.js" asp-append-version="true" defer></script>
+    }
+    @if (showAssistant)
+    {
+        <script src="~/js/careflow-assistant.js" asp-append-version="true" defer></script>
+    }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

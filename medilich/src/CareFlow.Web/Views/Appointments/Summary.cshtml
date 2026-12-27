@@ -1,0 +1,235 @@
+@model ClinicalSummaryViewModel
+@{
+    ViewData["Title"] = $"Phiếu kết quả khám {Model.Visit.BookingCode}";
+    ViewData["HideWorkspaceShell"] = true;
+    var inv = CultureInfo.InvariantCulture;
+    var v = Model.Visit;
+    var currentUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    var (backUrl, backText) = User.IsInRole("Doctor")
+        ? (Url.Action("Schedule", "Doctor") ?? "/Doctor/Schedule", "← Lịch khám bác sĩ")
+        : User.IsFrontDesk()
+            ? (Url.Action("Appointments", "Admin") ?? "/Admin/Appointments", "← Quản lý lịch hẹn")
+            : (Url.Action("Index", "Appointments") ?? "/Appointments", "← Lịch hẹn của tôi");
+    var visitBaseDay = DateOnly.FromDateTime(v.Start).ToString("yyyy-MM-dd", inv);
+    var visitModalLabel = $"{v.BookingCode} · BN {v.PatientName} ({v.Start.ToString("HH:mm dd/MM/yyyy", inv)})";
+}
+
+<div class="ticket-page-wrap animate-fade-up">
+    <div class="ticket-toolbar no-print">
+        <a href="@backUrl" class="btn btn-ghost">@backText</a>
+        <div class="row-actions">
+            @if (Model.CanEdit)
+            {
+                <button type="button" class="btn btn-secondary"
+                        data-open-complete-modal
+                        data-visit-id="@v.Id"
+                        data-visit-label="@visitModalLabel"
+                        data-visit-diagnosis="@(v.Diagnosis ?? "")"
+                        data-visit-advice="@(v.DoctorAdvice ?? "")"
+                        data-visit-followup="@(v.FollowUpDate.HasValue ? v.FollowUpDate.Value.ToString("yyyy-MM-dd", inv) : "")"
+                        data-form-action="/Doctor/UpdateSummary"
+                        data-modal-title="Chỉnh sửa kết quả khám"
+                        data-base-day="@visitBaseDay">
+                    Chỉnh sửa kết quả
+                </button>
+            }
+            <a asp-action="Ticket" asp-route-id="@v.Id" class="btn btn-outline">Xem phiếu QR</a>
+            <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ In phiếu kết quả</button>
+        </div>
+    </div>
+
+    <article class="ticket-sheet clinical-summary-sheet">
+        <header class="ticket-head summary-head">
+            <div class="ticket-brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <div>
+                    <strong>CareFlow Clinic</strong>
+                    <small>PHIẾU KẾT QUẢ KHÁM BỆNH</small>
+                </div>
+            </div>
+            <div class="ticket-code-box">
+                <span class="ticket-code-label">Mã lịch hẹn</span>
+                <div class="ticket-code-row" style="display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;">
+                    <strong class="ticket-code-val">@v.BookingCode</strong>
+                    <button type="button" class="copy-code-btn no-print" data-copy-text="@v.BookingCode" title="Sao chép mã hẹn">Sao chép</button>
+                </div>
+                <div style="margin-top:6px;">
+                    <span class="status-badge status-completed">Hoàn tất khám</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="summary-body">
+            <div class="summary-meta-grid">
+                <div class="summary-meta-card">
+                    <span class="summary-meta-title">Bệnh nhân</span>
+                    <strong>@v.PatientName</strong>
+                    <dl class="summary-meta-list">
+                        <div><dt>Điện thoại</dt><dd>@(string.IsNullOrWhiteSpace(v.PatientPhone) ? "Chưa cập nhật" : v.PatientPhone)</dd></div>
+                        <div><dt>Giới tính</dt><dd>@(string.IsNullOrWhiteSpace(v.PatientGender) ? "Chưa cập nhật" : v.PatientGender)</dd></div>
+                        <div><dt>Ngày sinh</dt><dd>@(v.PatientDateOfBirth.HasValue ? v.PatientDateOfBirth.Value.ToString("dd/MM/yyyy", inv) : "Chưa cập nhật")</dd></div>
+                    </dl>
+                </div>
+
+                <div class="summary-meta-card">
+                    <span class="summary-meta-title">Bác sĩ phụ trách</span>
+                    <strong>@v.DoctorName</strong>
+                    <dl class="summary-meta-list">
+                        <div><dt>Chức danh</dt><dd>@v.DoctorTitle</dd></div>
+                        <div><dt>Chuyên khoa</dt><dd>@v.SpecialtyName</dd></div>
+                        <div><dt>Phòng khám</dt><dd>Phòng @v.ClinicRoom</dd></div>
+                    </dl>
+                </div>
+
+                <div class="summary-meta-card">
+                    <span class="summary-meta-title">Thời gian khám</span>
+                    <strong>@v.Start.ToString("dd/MM/yyyy", inv)</strong>
+                    <dl class="summary-meta-list">
+                        <div><dt>Giờ hẹn</dt><dd>@v.Start.ToString("HH:mm", inv) – @v.End.ToString("HH:mm", inv)</dd></div>
+                        <div><dt>Giờ tiếp đón</dt><dd>@(v.CheckedInAtVietnam.HasValue ? v.CheckedInAtVietnam.Value.ToString("HH:mm", inv) : "—")</dd></div>
+                        <div><dt>Giờ hoàn tất</dt><dd>@(v.CompletedAtVietnam.HasValue ? v.CompletedAtVietnam.Value.ToString("HH:mm dd/MM", inv) : v.UpdatedAtVietnam.ToString("HH:mm dd/MM", inv))</dd></div>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="summary-section">
+                @if (!string.IsNullOrWhiteSpace(v.Reason))
+                {
+                    <div class="summary-block">
+                        <h3>Lý do khám ban đầu</h3>
+                        <p>@v.Reason</p>
+                    </div>
+                }
+
+                <div class="summary-block summary-diagnosis-card">
+                    <h3>Chẩn đoán / Kết luận của bác sĩ</h3>
+                    <p style="white-space:pre-line;">@(string.IsNullOrWhiteSpace(v.Diagnosis) ? "Chưa có nội dung chẩn đoán." : v.Diagnosis)</p>
+                </div>
+
+                <div class="summary-block summary-advice-card">
+                    <h3>Lời dặn &amp; Hướng dẫn chăm sóc / dùng thuốc</h3>
+                    @if (!string.IsNullOrWhiteSpace(v.DoctorAdvice))
+                    {
+                        <p style="white-space:pre-line;">@v.DoctorAdvice</p>
+                    }
+                    else
+                    {
+                        <p style="color:var(--muted);">Bác sĩ không ghi chú thêm hướng dẫn riêng cho lượt khám này.</p>
+                    }
+                </div>
+            </div>
+
+            @if (v.FollowUpDate.HasValue)
+            {
+                <div class="summary-followup-box">
+                    <div>
+                        <span class="summary-followup-label">Ngày đề xuất tái khám</span>
+                        <strong>@v.FollowUpDate.Value.ToString("dd/MM/yyyy", inv)</strong>
+                        <p>Chuyên khoa @v.SpecialtyName · @v.DoctorName (khung giờ gợi ý @v.Start.ToString("HH:mm", inv)).</p>
+                    </div>
+                    <a asp-controller="Home" asp-action="Index"
+                       asp-route-specialtyId="@v.SpecialtyId"
+                       asp-route-doctorId="@v.DoctorId"
+                       asp-route-day="@v.FollowUpDate.Value.ToString("yyyy-MM-dd", inv)"
+                       asp-route-preferredTime="@v.Start.ToString("HH:mm", inv)"
+                       class="btn btn-primary no-print">
+                        Đặt lịch tái khám ngay →
+                    </a>
+                </div>
+            }
+        </div>
+
+        <footer class="ticket-foot">
+            Phiếu tóm tắt lượt khám được ghi nhận bởi bác sĩ phụ trách trên hệ thống CareFlow.
+        </footer>
+    </article>
+
+    @if (Model.CanRate)
+    {
+        <section class="surface-card no-print" style="margin-top:18px;">
+            <div class="card-head">
+                <h2>Đánh giá trải nghiệm khám bệnh</h2>
+                <span class="pill pill-sky">Chia sẻ cảm nhận của bạn</span>
+            </div>
+            <form asp-controller="Appointments" asp-action="SubmitFeedback" method="post" class="stack-form">
+                <input type="hidden" name="visitId" value="@v.Id" />
+                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                <div class="field">
+                    <label>Mức độ hài lòng (1 đến 5 sao) *</label>
+                    <div class="star-picker" role="radiogroup" aria-label="Chọn số sao đánh giá">
+                        @for (int s = 1; s <= 5; s++)
+                        {
+                            <label class="star-option">
+                                <input type="radio" name="rating" value="@s" id="summary-rate-star-@s" @(s == 5 ? "checked" : "") />
+                                <span>★ @s</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="summary-feedback-comment">Góp ý trải nghiệm đón tiếp &amp; khám bệnh <small>Tùy chọn</small></label>
+                    <textarea name="comment" id="summary-feedback-comment" rows="3" maxlength="300" placeholder="Ví dụ: Quy trình đón tiếp nhanh gọn, bác sĩ tư vấn tận tình và rõ ràng..."></textarea>
+                </div>
+                <div class="form-actions-end">
+                    <button type="submit" class="btn btn-primary" data-loading-text="Đang gửi đánh giá...">Gửi đánh giá</button>
+                </div>
+            </form>
+        </section>
+    }
+    else if (v.Rating.HasValue)
+    {
+        <section class="surface-card no-print" style="margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+                <strong>Đánh giá đã gửi: ★ @v.Rating/5 sao</strong>
+                @if (!string.IsNullOrWhiteSpace(v.RatingComment))
+                {
+                    <p style="margin:4px 0 0;color:var(--muted);font-size:13.5px;">“@v.RatingComment”</p>
+                }
+            </div>
+            <span class="pill pill-teal">Cảm ơn phản hồi của bạn</span>
+        </section>
+    }
+</div>
+
+@if (Model.CanEdit)
+{
+    <div class="overlay-backdrop modal-center" id="complete-visit-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cv-modal-title">
+        <div class="modal-panel">
+            <div class="drawer-head">
+                <h3 id="cv-modal-title">Chỉnh sửa kết quả khám</h3>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Đóng">×</button>
+            </div>
+            <p style="color:var(--muted);margin-bottom:14px;">Lượt khám: <strong id="cv-visit-label" style="color:var(--ink);"></strong></p>
+            <form id="complete-visit-form" action="/Doctor/UpdateSummary" method="post" class="stack-form">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="visitId" id="cv-visit-id" />
+                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                <div class="field">
+                    <label for="cv-diagnosis">Chẩn đoán / Kết luận của bác sĩ *</label>
+                    <textarea name="diagnosis" id="cv-diagnosis" rows="3" maxlength="1000" required placeholder="Nhập chẩn đoán hoặc kết luận chính sau khi thăm khám..."></textarea>
+                </div>
+                <div class="field">
+                    <label for="cv-advice">Lời dặn &amp; Hướng dẫn chăm sóc / dùng thuốc <small>Tùy chọn</small></label>
+                    <textarea name="doctorAdvice" id="cv-advice" rows="4" maxlength="2000" placeholder="Ví dụ: Uống thuốc đúng giờ, kiêng đồ lạnh, theo dõi huyết áp tại nhà..."></textarea>
+                </div>
+                <div class="field">
+                    <label for="cv-followup">Ngày đề xuất tái khám <small>Tùy chọn</small></label>
+                    <input type="date" name="followUpDate" id="cv-followup" />
+                    <div class="followup-row" style="margin-top:8px;">
+                        <span class="followup-label">Chọn nhanh:</span>
+                        <button type="button" class="followup-chip" data-followup-days="7">+7 ngày</button>
+                        <button type="button" class="followup-chip" data-followup-days="14">+14 ngày</button>
+                        <button type="button" class="followup-chip" data-followup-days="30">+30 ngày</button>
+                        <button type="button" class="followup-chip" data-followup-days="0">Xóa ngày</button>
+                    </div>
+                </div>
+                <div class="form-actions-end">
+                    <button type="button" class="btn btn-ghost" data-close-overlay>Đóng</button>
+                    <button type="submit" class="btn btn-success" data-loading-text="Đang lưu kết quả...">Lưu kết quả khám</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}

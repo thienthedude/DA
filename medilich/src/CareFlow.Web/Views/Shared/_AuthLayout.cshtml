@@ -1,0 +1,97 @@
+@inject TimeProvider Clock
+@{
+    var utcNow = Clock.GetUtcNow();
+    var vnNow = BookingPolicy.ToVietnamNow(utcNow);
+}
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050a18" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CareFlow" />
+    <link rel="icon" type="image/svg+xml" href="~/icons/careflow-icon.svg" />
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" />
+    <title>@ViewData["Title"] · CareFlow</title>
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem("careflow-theme");
+                if (t === "light" || t === "dark") {
+                    document.documentElement.setAttribute("data-theme", t);
+                } else {
+                    document.documentElement.setAttribute("data-theme", "dark");
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="~/css/careflow.css" asp-append-version="true" />
+</head>
+<body class="auth-gate-body" data-server-utc-ms="@utcNow.ToUnixTimeMilliseconds()" data-is-auth="0">
+    <div class="page-progress-bar no-print" id="page-progress-bar" aria-hidden="true"></div>
+    <a class="skip-link" href="#auth-main">Đi tới biểu mẫu xác thực</a>
+
+    <header class="auth-topbar no-print">
+        <div class="container auth-topbar-inner">
+            <a class="brand" asp-controller="Account" asp-action="Login">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                </span>
+                <span class="brand-text">
+                    <strong>CareFlow</strong>
+                    <small>Đặt lịch khám trực tuyến</small>
+                </span>
+            </a>
+
+            <div class="auth-topbar-actions">
+                <div class="live-clock-pill auth-clock-pill" title="Giờ Việt Nam trực tiếp">
+                    <span class="pulse-dot" aria-hidden="true"></span>
+                    <span class="clock-time" data-live-clock-hms>@vnNow.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                    <span class="clock-tz">Giờ VN</span>
+                </div>
+
+                <button type="button" class="icon-btn" id="theme-toggle" aria-label="Chuyển giao diện Sáng/Tối" title="Chuyển Sáng / Tối">
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="toast-stack no-print" id="toast-stack" aria-live="polite">
+        @if (TempData["ToastSuccess"] is string okMsg)
+        {
+            <div class="toast toast-success" role="status"><span class="toast-icon">✓</span><div class="toast-body">@okMsg</div><button type="button" class="toast-close" aria-label="Đóng">×</button><span class="toast-bar"></span></div>
+        }
+        @if (TempData["ToastError"] is string errMsg)
+        {
+            <div class="toast toast-danger" role="alert"><span class="toast-icon">!</span><div class="toast-body">@errMsg</div><button type="button" class="toast-close" aria-label="Đóng">×</button><span class="toast-bar"></span></div>
+        }
+        @if (TempData["ToastInfo"] is string infoMsg)
+        {
+            <div class="toast toast-info" role="status"><span class="toast-icon">i</span><div class="toast-body">@infoMsg</div><button type="button" class="toast-close" aria-label="Đóng">×</button><span class="toast-bar"></span></div>
+        }
+    </div>
+
+    <main id="auth-main" class="auth-gate-main">
+        @RenderBody()
+    </main>
+
+    <footer class="auth-gate-footer no-print">
+        <div class="container auth-gate-footer-inner">
+            <span>CareFlow · Hệ thống đặt lịch khám &amp; quản lý bệnh nhân trực tuyến · Thông tin trên hệ thống không thay thế chẩn đoán y khoa.</span>
+        </div>
+    </footer>
+
+    <script src="~/js/careflow-ui.js" asp-append-version="true" defer></script>
+    <script src="~/js/careflow-neural.js" asp-append-version="true" defer></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

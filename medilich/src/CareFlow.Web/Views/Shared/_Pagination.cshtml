@@ -1,0 +1,32 @@
+@model PaginationModel
+@if (Model.TotalCount > Model.PageSize || Model.Page > 1)
+{
+    int startRow = Model.TotalCount == 0 ? 0 : ((Model.Page - 1) * Model.PageSize) + 1;
+    int endRow = Math.Min(Model.TotalCount, Model.Page * Model.PageSize);
+    string PageUrl(int targetPage)
+    {
+        var route = new Dictionary<string, string?>(Model.QueryParams)
+        {
+            ["page"] = targetPage.ToString(),
+            ["pageSize"] = Model.PageSize.ToString()
+        };
+        return Url.Action(Model.Action, Model.Controller, route) ?? "#";
+    }
+    <div class="pagination-bar">
+        <span class="pagination-info">Hiển thị <strong>@startRow–@endRow</strong> / <strong>@Model.TotalCount</strong> bản ghi</span>
+        <div class="pagination-controls">
+            @if (Model.Page > 1)
+            {
+                <a class="page-btn" href="@PageUrl(Model.Page - 1)">← Trước</a>
+            }
+            @for (int p = Math.Max(1, Model.Page - 2); p <= Math.Min(Model.TotalPages, Model.Page + 2); p++)
+            {
+                <a class="page-btn @(p == Model.Page ? "active" : "")" href="@PageUrl(p)">@p</a>
+            }
+            @if (Model.Page < Model.TotalPages)
+            {
+                <a class="page-btn" href="@PageUrl(Model.Page + 1)">Sau →</a>
+            }
+        </div>
+    </div>
+}

@@ -1,0 +1,101 @@
+@model LoginViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Đăng nhập";
+}
+
+<section class="auth-portal animate-fade-up" data-auth-mode="login">
+    <partial name="_AuthShowcase" model="@("login")" />
+
+    <div class="auth-card glass-panel auth-portal-card">
+        <nav class="auth-tabs" aria-label="Chuyển đổi Đăng nhập và Đăng ký">
+            <a class="auth-tab is-active" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" aria-current="page">Đăng nhập</a>
+            <a class="auth-tab" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Đăng ký tài khoản</a>
+        </nav>
+
+        <div class="auth-card-header">
+            <h2>Đăng nhập CareFlow</h2>
+            <p>Sử dụng tài khoản Bệnh nhân, Lễ tân, Bác sĩ hoặc Quản trị viên.</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ReturnUrl))
+        {
+            <div id="auth-return-banner" class="auth-return-banner" role="status">
+                <span class="auth-return-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <span>Vui lòng đăng nhập hoặc tạo tài khoản mới để tiếp tục truy cập hệ thống CareFlow.</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger" role="alert"><span>@Model.ErrorMessage</span></div>
+        }
+
+        <form id="auth-login-form" asp-action="Login" method="post" class="stack-form">
+            <input type="hidden" asp-for="ReturnUrl" />
+
+            <div class="field">
+                <label asp-for="UserName">Tên đăng nhập</label>
+                <div class="auth-input-group">
+                    <span class="auth-input-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    </span>
+                    <input asp-for="UserName" autocomplete="username" placeholder="@(Model.ShowDemoShortcuts ? "patient01, reception01, doctor01, admin" : "Nhập tên đăng nhập...")" required />
+                </div>
+                <span asp-validation-for="UserName" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Password">Mật khẩu</label>
+                <div class="auth-input-group has-pw-toggle">
+                    <span class="auth-input-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    </span>
+                    <input asp-for="Password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu..." data-capslock-target="login-capslock-hint" required />
+                    <button type="button" class="icon-btn-inline" data-toggle-password aria-label="Hiện/ẩn mật khẩu" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+                <small id="login-capslock-hint" class="auth-capslock-hint" hidden role="status"></small>
+                <span asp-validation-for="Password" class="field-error"></span>
+            </div>
+
+            <div class="form-row-between">
+                <label class="checkbox-label"><input asp-for="RememberMe" type="checkbox" /><span>Ghi nhớ đăng nhập</span></label>
+                <a class="auth-inline-link" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Tạo tài khoản mới</a>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block auth-submit-btn" data-loading-text="Đang xác thực...">Đăng nhập</button>
+        </form>
+
+        @if (Model.ShowDemoShortcuts)
+        {
+            <div class="demo-divider"><span>Chọn vai trò (Tài khoản trải nghiệm nhanh)</span></div>
+            <p class="demo-hint">Mật khẩu mặc định: <code>CareFlow@123</code></p>
+            <div class="demo-role-grid">
+                <form asp-action="QuickDemoLogin" method="post">
+                    <input type="hidden" name="account" value="patient" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button type="submit" class="demo-role-btn role-patient"><span class="role-dot"></span><strong>Bệnh nhân</strong><small>patient01</small></button>
+                </form>
+                <form asp-action="QuickDemoLogin" method="post">
+                    <input type="hidden" name="account" value="reception01" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button type="submit" class="demo-role-btn role-receptionist"><span class="role-dot"></span><strong>Lễ tân</strong><small>reception01</small></button>
+                </form>
+                <form asp-action="QuickDemoLogin" method="post">
+                    <input type="hidden" name="account" value="doctor" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button type="submit" class="demo-role-btn role-doctor"><span class="role-dot"></span><strong>Bác sĩ</strong><small>doctor01</small></button>
+                </form>
+                <form asp-action="QuickDemoLogin" method="post">
+                    <input type="hidden" name="account" value="admin" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button type="submit" class="demo-role-btn role-admin"><span class="role-dot"></span><strong>Quản trị</strong><small>admin</small></button>
+                </form>
+            </div>
+        }
+    </div>
+</section>

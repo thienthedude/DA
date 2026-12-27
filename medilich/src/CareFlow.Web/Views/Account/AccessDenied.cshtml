@@ -1,0 +1,10 @@
+@{ ViewData["Title"] = "Không có quyền truy cập"; }
+<section class="empty-hero animate-fade-up">
+    <div class="empty-icon danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+    <h1>Bạn không có quyền truy cập trang này</h1>
+    <p>Tài khoản hiện tại không thuộc nhóm vai trò được phép mở khu vực này (Quản trị viên / Bác sĩ / Bệnh nhân). Vui lòng quay về trang chủ hoặc đăng nhập bằng tài khoản phù hợp.</p>
+    <div class="empty-actions">
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Về trang chủ</a>
+        <a asp-controller="Account" asp-action="Profile" class="btn btn-ghost">Xem hồ sơ cá nhân</a>
+    </div>
+</section>

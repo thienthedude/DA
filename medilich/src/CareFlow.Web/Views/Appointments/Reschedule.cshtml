@@ -1,0 +1,88 @@
+@model ReschedulePageViewModel
+@{
+    ViewData["Title"] = "Đổi giờ khám";
+    var inv = CultureInfo.InvariantCulture;
+    var v = Model.CurrentVisit;
+    var prefIso = DateOnly.TryParseExact(Model.Day, "yyyy-MM-dd", inv, DateTimeStyles.None, out var dP)
+        && TimeOnly.TryParseExact(Model.PreferredTime, "HH:mm", inv, DateTimeStyles.None, out var tP)
+        ? dP.ToDateTime(tP).ToString("yyyy-MM-ddTHH:mm:ss", inv)
+        : v.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv);
+    var slotsToShow = Model.SuggestedSlots.Count > 0 ? Model.SuggestedSlots : Model.FallbackSlots;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="pill pill-sky">Đổi giờ khám an toàn</span>
+        <h1>Chọn khung giờ mới cho @v.BookingCode</h1>
+        <p class="subtitle">Chọn khung giờ mới phù hợp; lịch hẹn cũ chỉ được thay đổi sau khi khung giờ mới giữ chỗ thành công.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-ghost">← Quay lại danh sách</a>
+</div>
+
+<div class="surface-card animate-fade-up" style="margin-bottom:20px;border-left:4px solid var(--accent);">
+    <strong>Lịch hẹn hiện tại:</strong>
+    <span>@v.SpecialtyName · @v.DoctorName · <strong>@v.Start.ToString("HH:mm", inv)–@v.End.ToString("HH:mm", inv) ngày @v.Start.ToString("dd/MM/yyyy", inv)</strong></span>
+</div>
+
+<div class="toolbar-card animate-fade-up">
+    <form method="get" asp-action="Reschedule" asp-route-id="@v.Id" class="toolbar-filters" style="width:100%;">
+        <div class="field" style="flex:1;">
+            <label>Bác sĩ (@v.SpecialtyName)</label>
+            <select name="doctorId">
+                <option value="">Tất cả bác sĩ trong khoa</option>
+                @foreach (var doc in Model.SpecialtyDoctors) { <option value="@doc.Id" selected="@(doc.Id == Model.DoctorId)">@doc.Name (@doc.ClinicRoom)</option> }
+            </select>
+        </div>
+        <div class="field"><label>Ngày mới</label><input type="date" name="day" value="@Model.Day" required /></div>
+        <div class="field"><label>Giờ ưu tiên</label><input type="time" name="preferredTime" value="@Model.PreferredTime" required /></div>
+        <button type="submit" class="btn btn-primary">Tìm khung thay thế</button>
+    </form>
+</div>
+
+@if (slotsToShow.Count == 0)
+{
+    <div class="empty-hero"><h3>Không tìm thấy khung giờ thay thế trống</h3><p>Hãy chọn ngày khác hoặc mở rộng sang tất cả bác sĩ thuộc chuyên khoa @v.SpecialtyName.</p></div>
+}
+else
+{
+    @if (Model.SuggestedSlots.Count == 0 && Model.FallbackSlots.Count > 0)
+    {
+        <div class="alert alert-info">Ngày bạn chọn đã hết chỗ. Dưới đây là các khung giờ gần nhất trong 7 ngày tới:</div>
+    }
+    <ol class="slot-list">
+        @for (int i = 0; i < slotsToShow.Count; i++)
+        {
+            var s = slotsToShow[i];
+            var duration = (int)(s.End - s.Start).TotalMinutes;
+            var initials = string.Concat(s.DoctorName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 0 && char.IsLetter(w[0])).TakeLast(2).Select(w => w[0]));
+            <li class="slot-card @(i == 0 ? "rank-1" : "")" style="--stagger:@(Math.Min(i, 8))">
+                <div class="doctor-dir-avatar" aria-hidden="true">@initials</div>
+                <div class="slot-main">
+                    <div class="slot-time-row">
+                        <span class="slot-time">@s.Start.ToString("HH:mm", inv) <span>– @s.End.ToString("HH:mm", inv)</span></span>
+                        <span class="pill pill-sky">@s.Start.ToString("dd/MM/yyyy", inv)</span>
+                        @if (i == 0)
+                        {
+                            <span class="best-badge">★ Phù hợp nhất</span>
+                        }
+                    </div>
+                    <div class="slot-doctor-row"><span class="doc-name">@s.DoctorName</span><span class="doc-meta">@s.DoctorTitle · Phòng @s.ClinicRoom</span></div>
+                    <p class="slot-reason">@s.Reason</p>
+                </div>
+                <div class="slot-cta">
+                    <span class="duration-tag">@duration phút</span>
+                    <form asp-action="RescheduleConfirm" asp-route-id="@v.Id" method="post">
+                        <input type="hidden" name="newDoctorId" value="@s.DoctorId" />
+                        <input type="hidden" name="newShiftId" value="@s.ShiftId" />
+                        <input type="hidden" name="newStartIso" value="@s.Start.ToString("yyyy-MM-ddTHH:mm:ss", inv)" />
+                        <input type="hidden" name="newEndIso" value="@s.End.ToString("yyyy-MM-ddTHH:mm:ss", inv)" />
+                        <input type="hidden" name="preferredIso" value="@prefIso" />
+                        <input type="hidden" name="matchScore" value="@s.MatchScore" />
+                        <input type="hidden" name="concurrencyStamp" value="@v.ConcurrencyStamp" />
+                        <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Đang đổi lịch...">Chọn đổi sang giờ này</button>
+                    </form>
+                </div>
+            </li>
+        }
+    </ol>
+}

@@ -1,0 +1,127 @@
+@model RegisterViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Đăng ký tài khoản";
+}
+
+<section class="auth-portal animate-fade-up" data-auth-mode="register">
+    <partial name="_AuthShowcase" model="@("register")" />
+
+    <div class="auth-card glass-panel auth-portal-card">
+        <nav class="auth-tabs" aria-label="Chuyển đổi Đăng nhập và Đăng ký">
+            <a class="auth-tab" asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Đăng nhập</a>
+            <a class="auth-tab is-active" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl" aria-current="page">Đăng ký tài khoản</a>
+        </nav>
+
+        <div class="auth-card-header">
+            <h2>Đăng ký tài khoản CareFlow</h2>
+            <p>Tạo hồ sơ bệnh nhân để đặt lịch trực tuyến, theo dõi đếm ngược giờ khám và đổi/hủy lịch chủ động.</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ReturnUrl))
+        {
+            <div id="auth-return-banner" class="auth-return-banner" role="status">
+                <span class="auth-return-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <span>Vui lòng đăng nhập hoặc tạo tài khoản mới để tiếp tục truy cập hệ thống CareFlow.</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger" role="alert"><span>@Model.ErrorMessage</span></div>
+        }
+
+        <form id="auth-register-form" asp-action="Register" method="post" class="grid-form auth-register-form">
+            <input type="hidden" asp-for="ReturnUrl" />
+
+            <div class="field">
+                <label asp-for="FullName">Họ và tên *</label>
+                <input asp-for="FullName" autocomplete="name" placeholder="Nguyễn Văn An" required />
+                <span asp-validation-for="FullName" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="UserName">Tên đăng nhập *</label>
+                <input asp-for="UserName" autocomplete="username" placeholder="Từ 3 đến 60 ký tự" required />
+                <span asp-validation-for="UserName" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Password">Mật khẩu * <small>(≥ 6 ký tự)</small></label>
+                <div class="auth-input-group has-pw-toggle">
+                    <span class="auth-input-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    </span>
+                    <input asp-for="Password" type="password" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự..." data-pw-strength-input="register-pw-meter" data-pw-strength-label="register-pw-label" data-capslock-target="register-capslock-hint" required />
+                    <button type="button" class="icon-btn-inline" data-toggle-password aria-label="Hiện/ẩn mật khẩu" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+                <div id="register-pw-meter" class="auth-pw-meter" data-level="0" hidden>
+                    <div class="auth-pw-bars" aria-hidden="true">
+                        <span class="auth-pw-bar"></span>
+                        <span class="auth-pw-bar"></span>
+                        <span class="auth-pw-bar"></span>
+                        <span class="auth-pw-bar"></span>
+                    </div>
+                    <small id="register-pw-label" class="auth-pw-label"></small>
+                </div>
+                <small id="register-capslock-hint" class="auth-capslock-hint" hidden role="status"></small>
+                <span asp-validation-for="Password" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="ConfirmPassword">Xác nhận mật khẩu *</label>
+                <div class="auth-input-group has-pw-toggle">
+                    <span class="auth-input-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+                    </span>
+                    <input asp-for="ConfirmPassword" type="password" autocomplete="new-password" placeholder="Nhập lại mật khẩu..." data-pw-confirm-for="Password" data-pw-match-target="register-pw-match" required />
+                    <button type="button" class="icon-btn-inline" data-toggle-password aria-label="Hiện/ẩn mật khẩu xác nhận" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+                <small id="register-pw-match" class="auth-pw-match" data-state="idle" hidden role="status"></small>
+                <span asp-validation-for="ConfirmPassword" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Phone">Số điện thoại</label>
+                <input asp-for="Phone" type="tel" autocomplete="tel" placeholder="09xx xxx xxx" />
+                <span asp-validation-for="Phone" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="Email">Email</label>
+                <input asp-for="Email" type="email" autocomplete="email" placeholder="ten@example.com" />
+                <span asp-validation-for="Email" class="field-error"></span>
+            </div>
+
+            <div class="field">
+                <label asp-for="DateOfBirth">Ngày sinh</label>
+                <input asp-for="DateOfBirth" type="date" />
+            </div>
+
+            <div class="field">
+                <label asp-for="Gender">Giới tính</label>
+                <select asp-for="Gender">
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                    <option value="Khác">Khác</option>
+                </select>
+            </div>
+
+            <div class="field field-full">
+                <label asp-for="Address">Địa chỉ liên hệ</label>
+                <input asp-for="Address" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành..." />
+            </div>
+
+            <div class="field-full auth-register-actions">
+                <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" class="btn btn-ghost">Đã có tài khoản? Đăng nhập</a>
+                <button type="submit" class="btn btn-primary btn-lg auth-submit-btn" data-loading-text="Đang tạo tài khoản...">Hoàn tất đăng ký</button>
+            </div>
+        </form>
+    </div>
+</section>
