@@ -1,0 +1,399 @@
+@model CheckInDeskViewModel
+@{
+    ViewData["Title"] = "Tiếp đón bệnh nhân";
+    ViewData["RealtimePage"] = "checkin";
+    var inv = CultureInfo.InvariantCulture;
+    bool canWalkIn = User.IsInRole("Admin") || User.IsInRole("Receptionist");
+    bool defaultWalkInExisting = Model.PatientsForWalkIn.Count > 0;
+}
+
+<div class="page-header animate-fade-up">
+    <div>
+        <span class="page-eyebrow">Tiếp đón tại quầy · Cấp số thứ tự tự động</span>
+        <h1>Tiếp đón bệnh nhân</h1>
+        <p class="subtitle">Quét mã QR, nhập mã lịch hẹn hoặc chọn nhanh bệnh nhân trong danh sách hôm nay để xác nhận đến khám và phát số thứ tự.</p>
+    </div>
+    <div class="row-actions">
+        <a asp-controller="Queue" asp-action="Board" target="_blank" rel="noopener" class="btn btn-outline">Mở bảng gọi số ↗</a>
+        @if (canWalkIn)
+        {
+            <button type="button" class="btn btn-primary" data-open-overlay="walkin-modal">+ Tiếp đón khách vãng lai</button>
+        }
+    </div>
+</div>
+
+<section class="surface-card animate-fade-up" style="margin-bottom:18px;">
+    <div class="card-head" style="margin-bottom:12px;padding-bottom:10px;">
+        <h2>Quét mã QR hoặc nhập mã phiếu hẹn</h2>
+        <span class="pill pill-teal">@Model.Today.ToString("dd/MM/yyyy", inv)</span>
+    </div>
+    <form asp-controller="Queue" asp-action="CheckInSubmit" method="post" class="checkin-quick-bar" id="qr-checkin-form">
+        <input type="text"
+               id="qr-checkin-input"
+               name="codeOrQr"
+               value="@Model.CodeInput"
+               placeholder="Nhập mã lịch hẹn (ví dụ: CF-20261210-1234) hoặc quét mã QR..."
+               aria-label="Mã lịch hẹn hoặc mã QR"
+               autocomplete="off"
+               autofocus
+               required />
+        <button type="submit" class="btn btn-primary" data-loading-text="Đang tiếp đón...">
+            Tiếp đón &amp; Cấp số
+        </button>
+    </form>
+    <div class="qr-action-row">
+        <button type="button" id="btn-start-qr-camera" class="btn btn-outline btn-sm">📷 Mở camera quét QR</button>
+        <label class="btn btn-outline btn-sm qr-upload-label">
+            <input type="file" id="qr-image-file" accept="image/*,.svg" hidden />
+            🖼 Quét từ ảnh phiếu QR
+        </label>
+    </div>
+    <div id="qr-camera-panel" class="qr-scanner-box" hidden>
+        <div class="qr-video-wrap">
+            <video id="qr-video" playsinline muted></video>
+            <div class="qr-reticle" aria-hidden="true"></div>
+        </div>
+        <div class="qr-scanner-foot">
+            <p id="qr-scan-status" class="qr-scan-status" role="status" aria-live="polite">Đưa mã QR trên phiếu hẹn vào giữa khung hình để tự động tiếp đón...</p>
+            <button type="button" id="btn-stop-qr-camera" class="btn btn-ghost btn-sm">Đóng camera</button>
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger" role="alert" style="margin-top:12px;margin-bottom:0;">@Model.ErrorMessage</div>
+    }
+</section>
+
+@if (Model.LastResult is not null)
+{
+    var v = Model.LastResult.Visit;
+    <section class="surface-card animate-fade-up" style="margin-bottom:18px;">
+        <div class="card-head">
+            <h2>Kết quả vừa tiếp đón</h2>
+            <span class="pill @(Model.LastResult.AlreadyCheckedIn ? "pill-sky" : "pill-teal")">
+                @(Model.LastResult.AlreadyCheckedIn ? "Đã tiếp đón trước đó" : "Vừa cấp số mới")
+            </span>
+        </div>
+        <div class="checkin-receipt">
+            <div class="checkin-stt-badge">
+                <small>SỐ THỨ TỰ</small>
+                <strong>#@Model.LastResult.QueueNumber.ToString("00", inv)</strong>
+                <span>Phòng @v.ClinicRoom</span>
+            </div>
+            <div class="checkin-receipt-info">
+                <div class="appt-meta-row" style="margin-bottom:6px;">
+                    <code class="appt-code">@v.BookingCode</code>
+                    <button type="button" class="copy-code-btn" data-copy-text="@v.BookingCode" title="Sao chép mã lịch hẹn">Sao chép</button>
+                    <span class="status-badge status-confirmed">Đã tiếp đón</span>
+                </div>
+                <h3 style="font-size:17px;font-weight:800;margin:0 0 4px;">@v.PatientName</h3>
+                <p style="font-size:13px;color:var(--muted);margin:0 0 10px;">
+                    @v.DoctorName · @v.SpecialtyName · Khung @v.Start.ToString("HH:mm", inv)–@v.End.ToString("HH:mm dd/MM/yyyy", inv)
+                </p>
+                <div class="row-actions">
+                    <a asp-controller="Appointments" asp-action="Ticket" asp-route-id="@v.Id" class="btn btn-outline btn-sm">Xem phiếu hẹn</a>
+                    <a asp-controller="Queue" asp-action="Board" asp-route-day="@DateOnly.FromDateTime(v.Start).ToString("yyyy-MM-dd", inv)" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Xem bảng gọi số</a>
+                </div>
+            </div>
+        </div>
+    </section>
+}
+
+<section class="surface-card table-card animate-fade-up" style="margin-bottom:18px;">
+    <div class="checkin-pending-head">
+        <div>
+            <h2 style="font-size:15.5px;font-weight:750;letter-spacing:-0.015em;">
+                Lịch hẹn hôm nay chờ tiếp đón (@Model.PendingCheckIns.Count)
+            </h2>
+            <p style="font-size:12.5px;color:var(--muted);margin-top:2px;">
+                Chọn nút <strong>Tiếp đón ngay</strong> để xác nhận đến khám và phát số thứ tự chỉ với 1 lần bấm.
+            </p>
+        </div>
+        @if (Model.PendingCheckIns.Count > 0)
+        {
+            <div class="checkin-pending-tools">
+                <input type="search"
+                       id="checkin-pending-filter"
+                       class="checkin-filter-input"
+                       placeholder="Lọc nhanh tên BN, SĐT hoặc mã lịch..."
+                       aria-label="Lọc nhanh danh sách chờ tiếp đón"
+                       autocomplete="off" />
+                <span class="pill pill-neutral" id="checkin-visible-count">@Model.PendingCheckIns.Count chờ tiếp đón</span>
+            </div>
+        }
+    </div>
+
+    @if (Model.PendingCheckIns.Count == 0)
+    {
+        <div class="empty-inline" style="padding:32px 20px;">
+            <p style="margin-bottom:14px;">Hôm nay chưa có lịch hẹn nào đang chờ tiếp đón tại quầy.</p>
+            <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-sm">+ Đặt lịch mới</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table checkin-pending-table" id="checkin-pending-table">
+                <thead>
+                    <tr>
+                        <th>Mã lịch</th>
+                        <th>Giờ khám</th>
+                        <th>Bệnh nhân</th>
+                        <th>Bác sĩ &amp; Phòng</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.PendingCheckIns)
+                    {
+                        var badgeClass = item.Status == VisitStatus.Confirmed ? "status-confirmed" : "status-pending";
+                        var statusLabel = item.Status == VisitStatus.Confirmed ? "Đã xác nhận" : "Chờ xác nhận";
+                        var searchKey = $"{item.BookingCode} {item.PatientName} {item.PatientPhone} {item.DoctorName} {item.SpecialtyName} {item.ClinicRoom}";
+                        <tr data-checkin-row data-search-text="@searchKey">
+                            <td><code>@item.BookingCode</code></td>
+                            <td class="ts-cell" style="font-weight:700;">@item.Start.ToString("HH:mm", inv) – @item.End.ToString("HH:mm", inv)</td>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="cell-primary">@item.PatientName</span>
+                                    <span class="cell-sub">@(string.IsNullOrWhiteSpace(item.PatientPhone) ? "Chưa có SĐT" : item.PatientPhone)</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="cell-stack">
+                                    <span class="cell-primary">@item.DoctorName</span>
+                                    <span class="cell-sub">@item.SpecialtyName · Phòng @item.ClinicRoom</span>
+                                </div>
+                            </td>
+                            <td><span class="status-badge @badgeClass">@statusLabel</span></td>
+                            <td>
+                                <div class="row-actions">
+                                    <form asp-controller="Queue" asp-action="CheckInSubmit" method="post" class="inline-form">
+                                        <input type="hidden" name="codeOrQr" value="@item.BookingCode" />
+                                        <button type="submit" class="btn btn-primary btn-sm" data-loading-text="Đang xử lý...">Tiếp đón ngay</button>
+                                    </form>
+                                    <form asp-controller="Queue" asp-action="MarkNoShow" method="post" class="inline-form" data-confirm="Xác nhận đánh dấu bệnh nhân không đến khám?">
+                                        <input type="hidden" name="visitId" value="@item.VisitId" />
+                                        <button type="submit" class="btn btn-ghost btn-sm">Vắng mặt</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    <tr id="checkin-filter-empty" hidden>
+                        <td colspan="6" style="text-align:center;color:var(--muted);padding:26px;">
+                            Không tìm thấy lịch hẹn nào khớp với từ khóa vừa nhập.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="surface-card animate-fade-up">
+    <div class="card-head">
+        <h2>Tình trạng hàng đợi hôm nay (@Model.Today.ToString("dd/MM/yyyy", inv))</h2>
+        <span class="pill pill-neutral">@Model.RoomBoards.Count phòng hoạt động</span>
+    </div>
+    @if (Model.RoomBoards.Count == 0)
+    {
+        <div class="empty-inline"><p>Hôm nay chưa có phòng khám nào có lịch làm việc hoặc bệnh nhân đã tiếp đón.</p></div>
+    }
+    else
+    {
+        <div class="queue-board-grid">
+            @foreach (var room in Model.RoomBoards)
+            {
+                bool isServingNow = room.IsServingActive || (room.CurrentServing?.IsInProgress == true);
+                <div class="queue-room-card @(room.CurrentServing is not null ? "is-active-room" : "") @(isServingNow ? "is-serving-now" : "")">
+                    <div class="queue-room-head">
+                        <div>
+                            <strong class="queue-room-title">Phòng @room.ClinicRoom</strong>
+                            <span class="queue-room-sub">@room.SpecialtyName · @room.DoctorName</span>
+                        </div>
+                        <span class="pill @(isServingNow ? "pill-teal" : room.CurrentServing is not null ? "pill-sky" : "pill-neutral")">
+                            @(isServingNow ? "Đang khám" : room.CurrentServing is not null ? $"{1 + room.WaitingList.Count} lượt chờ" : "Chưa có lượt")
+                        </span>
+                    </div>
+                    @if (room.CurrentServing is not null)
+                    {
+                        <div class="queue-now-box">
+                            <span class="queue-now-label">@(isServingNow ? "ĐANG KHÁM TẠI PHÒNG" : "CHUẨN BỊ MỜI VÀO PHÒNG")</span>
+                            <div class="queue-now-row">
+                                <strong class="queue-now-num">#@room.CurrentServing.QueueNumber.ToString("00", inv)</strong>
+                                <div>
+                                    <div class="queue-now-name">@room.CurrentServing.MaskedPatientName</div>
+                                    <div class="queue-now-meta">
+                                        @if (isServingNow && room.CurrentServing.StartedAtVietnam.HasValue)
+                                        {
+                                            <text>Vào khám lúc @room.CurrentServing.StartedAtVietnam.Value.ToString("HH:mm", inv) · Hẹn @room.CurrentServing.SlotStart.ToString("HH:mm", inv)</text>
+                                        }
+                                        else
+                                        {
+                                            <text>Hẹn @room.CurrentServing.SlotStart.ToString("HH:mm", inv)</text>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @if (room.WaitingList.Count > 0)
+                        {
+                            <ul class="queue-wait-list">
+                                @foreach (var w in room.WaitingList.Take(4))
+                                {
+                                    <li>
+                                        <span class="queue-wait-num">#@w.QueueNumber.ToString("00", inv)</span>
+                                        <span class="queue-wait-name">@w.MaskedPatientName</span>
+                                        <span class="queue-wait-est">~@w.EstimatedWaitMinutes phút</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    }
+                    else
+                    {
+                        <div class="queue-idle-note">Đang sẵn sàng tiếp đón bệnh nhân đầu tiên.</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@if (canWalkIn)
+{
+    <div class="overlay-backdrop modal-center" id="walkin-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="walkin-modal-title">
+        <div class="modal-panel">
+            <div class="drawer-head">
+                <h3 id="walkin-modal-title">Tiếp đón khách vãng lai</h3>
+                <button type="button" class="icon-btn" data-close-overlay aria-label="Đóng">×</button>
+            </div>
+            <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+                Tạo lịch hẹn vào khung giờ trống gần nhất trong ngày hôm nay và cấp số thứ tự ngay tại quầy.
+            </p>
+
+            <form asp-controller="Queue" asp-action="WalkInCheckIn" method="post" id="walkin-form" class="stack-form">
+                <div class="walkin-tabs" role="tablist" aria-label="Loại khách vãng lai">
+                    <button type="button"
+                            class="walkin-tab-btn @(defaultWalkInExisting ? "active" : "")"
+                            data-walkin-tab="existing"
+                            role="tab"
+                            aria-selected="@(defaultWalkInExisting ? "true" : "false")">
+                        Khách đã có hồ sơ
+                    </button>
+                    <button type="button"
+                            class="walkin-tab-btn @(!defaultWalkInExisting ? "active" : "")"
+                            data-walkin-tab="new"
+                            role="tab"
+                            aria-selected="@(!defaultWalkInExisting ? "true" : "false")">
+                        Khách mới đến lần đầu
+                    </button>
+                </div>
+
+                <div data-walkin-pane="existing" class="stack-form" @(defaultWalkInExisting ? "" : "hidden")>
+                    <div class="field">
+                        <label for="walkin-patient-filter">Tìm hồ sơ bệnh nhân</label>
+                        <input type="search"
+                               id="walkin-patient-filter"
+                               placeholder="Nhập tên hoặc số điện thoại để lọc nhanh..."
+                               autocomplete="off"
+                               disabled="@(!defaultWalkInExisting)" />
+                    </div>
+                    <div class="field">
+                        <label for="walkin-existing-patient">Chọn bệnh nhân *</label>
+                        <select name="existingPatientId"
+                                id="walkin-existing-patient"
+                                data-walkin-required="1"
+                                required="@defaultWalkInExisting"
+                                disabled="@(!defaultWalkInExisting)">
+                            <option value="">-- Chọn bệnh nhân đã có hồ sơ --</option>
+                            @foreach (var p in Model.PatientsForWalkIn)
+                            {
+                                <option value="@p.Id">@p.Name@(!string.IsNullOrWhiteSpace(p.Phone) ? $" — {p.Phone}" : "")</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div data-walkin-pane="new" class="stack-form" @(defaultWalkInExisting ? "hidden" : "")>
+                    <div class="field">
+                        <label for="walkin-new-name">Họ và tên *</label>
+                        <input type="text"
+                               name="newPatientName"
+                               id="walkin-new-name"
+                               maxlength="120"
+                               placeholder="Ví dụ: Nguyễn Văn An"
+                               data-walkin-required="1"
+                               required="@(!defaultWalkInExisting)"
+                               disabled="@defaultWalkInExisting" />
+                    </div>
+                    <div class="form-row-2">
+                        <div class="field">
+                            <label for="walkin-new-phone">Số điện thoại *</label>
+                            <input type="tel"
+                                   name="newPatientPhone"
+                                   id="walkin-new-phone"
+                                   maxlength="24"
+                                   placeholder="Ví dụ: 0912345678"
+                                   data-walkin-required="1"
+                                   required="@(!defaultWalkInExisting)"
+                                   disabled="@defaultWalkInExisting" />
+                        </div>
+                        <div class="field">
+                            <label for="walkin-new-gender">Giới tính</label>
+                            <select name="newPatientGender"
+                                    id="walkin-new-gender"
+                                    disabled="@defaultWalkInExisting">
+                                <option value="Nam">Nam</option>
+                                <option value="Nữ">Nữ</option>
+                                <option value="Khác">Khác</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="walkin-specialty">Chuyên khoa khám *</label>
+                    <select name="specialtyId" id="walkin-specialty" required>
+                        <option value="">-- Chọn chuyên khoa --</option>
+                        @foreach (var sp in Model.Specialties)
+                        {
+                            <option value="@sp.Id">@sp.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="walkin-doctor">Bác sĩ <small>Tùy chọn</small></label>
+                    <select name="doctorId" id="walkin-doctor">
+                        <option value="">Tự động chọn bác sĩ có ca trống sớm nhất</option>
+                        @foreach (var sp in Model.Specialties)
+                        {
+                            <optgroup label="@sp.Name" data-specialty="@sp.Id">
+                                @foreach (var d in Model.Doctors.Where(doc => doc.SpecialtyId == sp.Id))
+                                {
+                                    <option value="@d.Id" data-specialty="@d.SpecialtyId">@d.Name (Phòng @d.ClinicRoom)</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="walkin-reason">Lý do khám <small>Tùy chọn</small></label>
+                    <input type="text"
+                           name="reason"
+                           id="walkin-reason"
+                           maxlength="300"
+                           placeholder="Ví dụ: Khám tổng quát, đau họng, tái khám..." />
+                </div>
+
+                <div class="form-actions-end">
+                    <button type="button" class="btn btn-ghost" data-close-overlay>Đóng</button>
+                    <button type="submit" class="btn btn-primary btn-lg" data-loading-text="Đang tạo lịch & cấp số...">Tạo lịch &amp; Cấp số thứ tự ngay</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
